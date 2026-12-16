@@ -1,21 +1,29 @@
 import { useEffect, useState } from "react";
 
-const STORAGE_KEY = "portfolio-theme";
+const STORAGE_KEY = "portfolio-theme-frontier";
 
 export function useTheme() {
   const [theme, setTheme] = useState(() => {
-    const storedTheme = localStorage.getItem(STORAGE_KEY);
-    if (storedTheme) return storedTheme;
-    return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+    try {
+      const storedTheme = localStorage.getItem(STORAGE_KEY);
+      if (storedTheme === "light" || storedTheme === "dark") return storedTheme;
+    } catch {
+      // Ignore storage access errors
+    }
+    return "light";
   });
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, theme);
+    try {
+      localStorage.setItem(STORAGE_KEY, theme);
+    } catch {
+      // Ignore storage access errors
+    }
     document.documentElement.dataset.theme = theme;
   }, [theme]);
 
   const toggleTheme = () => {
-    setTheme((current) => (current === "dark" ? "light" : "dark"));
+    setTheme((current) => (current === "light" ? "dark" : "light"));
   };
 
   return { theme, toggleTheme };

@@ -1,244 +1,374 @@
-import { useMemo, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
-import {
-  FaExternalLinkAlt,
-  FaGithub,
-  FaFolderOpen,
-  FaServer,
-  FaGlobe,
-  FaGamepad,
-  FaStar,
-  FaExpand,
-} from "react-icons/fa";
+import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { FaExternalLinkAlt, FaGithub } from "react-icons/fa";
 import { filters, projects } from "../../constants/portfolio";
 import ProjectModal from "../ui/ProjectModal";
 import SectionHeader from "../ui/SectionHeader";
-import MagneticButton from "../ui/MagneticButton";
 
-const easeCustom = [0.25, 0.1, 0.25, 1];
+const easeCustom = [0.22, 1, 0.36, 1];
 
-function ProjectImage({ src, alt, onClick }) {
-  const [loaded, setLoaded] = useState(false);
+const filterDescriptions = {
+  All: "Complete archive of full-stack platforms, real-time web applications, productivity tools, and browser games.",
+  "Full Stack": "End-to-end MERN systems featuring role-based access, REST APIs, and database workflows.",
+  "Chat Applications": "Low-latency real-time messaging built with WebSockets and persistent room state.",
+  Productivity: "Workflow, task delegation, and daily focus tools designed for structured execution.",
+  Games: "Interactive HTML5 Canvas arcade builds driven by animation loops and physics math.",
+};
+
+function toSlug(value) {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+}
+
+function LimeArrowGlyph() {
   return (
-    <div
-      className="project-image-wrapper"
-      onClick={onClick}
-      style={{ cursor: "pointer", position: "relative", width: "100%", height: "100%", overflow: "hidden" }}
-    >
-      {!loaded && <div className="skeleton-placeholder" />}
-      <motion.img
-        src={src}
-        alt={alt}
-        loading="lazy"
-        onLoad={() => setLoaded(true)}
-        whileHover={{ scale: 1.04 }}
-        transition={{ duration: 0.4, ease: easeCustom }}
-        style={{
-          opacity: loaded ? 1 : 0,
-          width: "100%",
-          height: "100%",
-          objectFit: "contain",
-          objectPosition: "top center",
-        }}
-      />
-      <div className="project-image-hover-overlay">
-        <span><FaExpand aria-hidden="true" style={{ display: "inline", marginRight: "6px" }} /> View Full Photo</span>
-      </div>
-    </div>
+    <span className="showcase-lime-arrow" aria-hidden="true">
+      <svg width="13" height="13" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path
+          d="M2.5 6H9.5M9.5 6L6.5 3M9.5 6L6.5 9"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="square"
+          strokeLinejoin="miter"
+        />
+      </svg>
+    </span>
   );
 }
 
+const ProjectShowcaseCard = forwardRef(function ProjectShowcaseCard(
+  { project, displayIndex, projectNumber, isFeaturedHero, canTilt, animateEntrance, onSelect, reducedMotion },
+  forwardedRef,
+) {
+  const cardRef = useRef(null);
+  const [imageLoaded, setImageLoaded] = useState(false);
+  const [imageFailed, setImageFailed] = useState(false);
+
+  const setRefs = useCallback(
+    (node) => {
+      cardRef.current = node;
+      if (typeof forwardedRef === "function") {
+        forwardedRef(node);
+      } else if (forwardedRef) {
+        forwardedRef.current = node;
+      }
+    },
+    [forwardedRef],
+  );
+
+  const handlePointerMove = (event) => {
+    if (!canTilt || reducedMotion || event.pointerType === "touch") return;
+    const el = cardRef.current;
+    if (!el) return;
+
+    const rect = el.getBoundingClientRect();
+    const px = (event.clientX - rect.left) / Math.max(1, rect.width);
+    const py = (event.clientY - rect.top) / Math.max(1, rect.height);
+
+    const maxTilt = isFeaturedHero ? 4 : 6.5;
+    const rotateY = ((px - 0.5) * maxTilt).toFixed(2);
+    const rotateX = ((0.5 - py) * maxTilt).toFixed(2);
+
+    el.style.setProperty("--rx", `${rotateX}deg`);
+    el.style.setProperty("--ry", `${rotateY}deg`);
+    el.style.setProperty("--gx", `${(px * 100).toFixed(1)}%`);
+    el.style.setProperty("--gy", `${(py * 100).toFixed(1)}%`);
+  };
+
+  const resetTilt = () => {
+    const el = cardRef.current;
+    if (!el) return;
+    el.style.setProperty("--rx", "0deg");
+    el.style.setProperty("--ry", "0deg");
+    el.style.setProperty("--gx", "50%");
+    el.style.setProperty("--gy", "50%");
+  };
+
+  return (
+    <motion.article
+      ref={setRefs}
+      layout={!reducedMotion}
+      className={`showcase-card ${isFeaturedHero ? "is-featured-hero" : ""}`}
+      initial={animateEntrance && !reducedMotion ? { opacity: 0, y: 14 } : false}
+      animate={{ opacity: 1, y: 0 }}
+      exit={reducedMotion ? undefined : { opacity: 0, y: -8 }}
+      transition={{
+        duration: 0.36,
+        delay: animateEntrance ? Math.min(displayIndex * 0.04, 0.2) : 0,
+        ease: easeCustom,
+      }}
+      onPointerMove={handlePointerMove}
+      onPointerLeave={resetTilt}
+      onPointerCancel={resetTilt}
+    >
+      <div className="showcase-card-sheen" aria-hidden="true" />
+
+      <button
+        type="button"
+        className="showcase-media-trigger"
+        onClick={() => onSelect(project, projectNumber)}
+        aria-label={`Inspect ${project.title} details`}
+      >
+        <div className="showcase-media">
+          {!imageLoaded && !imageFailed && <div className="showcase-media-skeleton" />}
+          {!imageFailed && project.image ? (
+            <img
+              src={project.image}
+              alt={`${project.title} interface preview`}
+              loading={isFeaturedHero || displayIndex < 3 ? "eager" : "lazy"}
+              referrerPolicy="no-referrer"
+              className={`showcase-media-img ${imageLoaded ? "is-loaded" : ""}`}
+              onLoad={() => setImageLoaded(true)}
+              onError={() => setImageFailed(true)}
+            />
+          ) : (
+            <div className="showcase-media-fallback">
+              <span>{projectNumber}</span>
+              <strong>{project.title}</strong>
+            </div>
+          )}
+          <div className="showcase-media-scrim" aria-hidden="true" />
+
+          <div className="showcase-media-topbar">
+            <span className="showcase-number">{projectNumber}</span>
+            <span className="showcase-category">
+              {isFeaturedHero ? `Featured · ${project.category}` : project.category}
+            </span>
+          </div>
+
+          <span className="showcase-inspect-cue" aria-hidden="true">
+            <span>Inspect Build</span>
+            <LimeArrowGlyph />
+          </span>
+        </div>
+      </button>
+
+      <div className="showcase-body">
+        <div className="showcase-head">
+          <span className="showcase-type">{project.type}</span>
+          <h3 className="showcase-title">
+            <button
+              type="button"
+              className="showcase-title-btn"
+              onClick={() => onSelect(project, projectNumber)}
+            >
+              {project.title}
+            </button>
+          </h3>
+        </div>
+
+        <p className="showcase-summary">{project.summary}</p>
+
+        <ul className="showcase-stack" aria-label={`${project.title} technologies`}>
+          {project.stack.map((tech) => (
+            <li key={tech}>{tech}</li>
+          ))}
+        </ul>
+
+        <div className="showcase-actions">
+          <a
+            className="showcase-btn showcase-btn-repo"
+            href={project.repo}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`View ${project.title} source code on GitHub`}
+          >
+            <FaGithub aria-hidden="true" />
+            <span>GitHub</span>
+          </a>
+
+          {project.demo ? (
+            <a
+              className="showcase-btn showcase-btn-demo"
+              href={project.demo}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`Open ${project.title} live demo`}
+            >
+              <span>Live Demo</span>
+              <FaExternalLinkAlt aria-hidden="true" />
+            </a>
+          ) : null}
+
+          <button
+            type="button"
+            className="showcase-btn showcase-btn-details"
+            onClick={() => onSelect(project, projectNumber)}
+          >
+            <span>View Details</span>
+            <LimeArrowGlyph />
+          </button>
+        </div>
+      </div>
+    </motion.article>
+  );
+});
+
 function Projects() {
   const [activeFilter, setActiveFilter] = useState("All");
-  const [selectedProject, setSelectedProject] = useState(null);
+  const [hasFiltered, setHasFiltered] = useState(false);
+  const [canTilt, setCanTilt] = useState(false);
+  const [modalState, setModalState] = useState(null);
+  const tabRefs = useRef([]);
+  const shouldReduceMotion = Boolean(useReducedMotion());
 
-  const stats = useMemo(() => {
-    const total = projects.length;
-    const fullStackCount = projects.filter(
-      (p) => p.category === "Full Stack" || p.stack.includes("Node.js") || p.stack.includes("Express.js")
-    ).length;
-    const activeDemos = projects.filter((p) => p.demo).length;
-    const gamesCount = projects.filter((p) => p.category === "Games").length;
-    return { total, fullStackCount, activeDemos, gamesCount };
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const mq = window.matchMedia("(hover: hover) and (pointer: fine) and (min-width: 861px)");
+    const updateTiltSupport = () => setCanTilt(mq.matches);
+    updateTiltSupport();
+    mq.addEventListener("change", updateTiltSupport);
+    return () => mq.removeEventListener("change", updateTiltSupport);
+  }, []);
+
+  const projectNumberById = useMemo(() => {
+    const map = new Map();
+    projects.forEach((project, idx) => {
+      map.set(project.id, String(idx + 1).padStart(2, "0"));
+    });
+    return map;
+  }, []);
+
+  const categoryCounts = useMemo(() => {
+    const counts = { All: projects.length };
+    filters.slice(1).forEach((filter) => {
+      counts[filter] = projects.filter(
+        (p) => p.category.toLowerCase() === filter.toLowerCase(),
+      ).length;
+    });
+    return counts;
   }, []);
 
   const filteredProjects = useMemo(() => {
     if (activeFilter === "All") return projects;
-    return projects.filter((project) => {
-      const catMatch = project.category.toLowerCase().includes(activeFilter.toLowerCase());
-      const stackMatch = project.stack.some(
-        (s) => s.toLowerCase() === activeFilter.toLowerCase()
-      );
-      return catMatch || stackMatch;
-    });
+    return projects.filter(
+      (project) => project.category.toLowerCase() === activeFilter.toLowerCase(),
+    );
   }, [activeFilter]);
+
+  const handleFilterChange = (filter) => {
+    if (filter === activeFilter) return;
+    setHasFiltered(true);
+    setActiveFilter(filter);
+  };
+
+  const handleTabKeyDown = (event, index) => {
+    let nextIndex = null;
+    if (event.key === "ArrowRight") {
+      nextIndex = (index + 1) % filters.length;
+    } else if (event.key === "ArrowLeft") {
+      nextIndex = (index - 1 + filters.length) % filters.length;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = filters.length - 1;
+    }
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const targetFilter = filters[nextIndex];
+    if (targetFilter) {
+      handleFilterChange(targetFilter);
+      tabRefs.current[nextIndex]?.focus();
+    }
+  };
+
+  const handleSelectProject = useCallback((project, projectNumber) => {
+    setModalState({ project, projectNumber });
+  }, []);
+
+  const handleCloseModal = useCallback(() => {
+    setModalState(null);
+  }, []);
+
+  const activeSlug = toSlug(activeFilter);
 
   return (
     <section id="projects" className="section-block">
       <div className="container">
         <SectionHeader
           number="04"
-          eyebrow="Selected Projects"
-          title="Project cards rebuilt for recruiter scanning and technical depth."
-          description="Each project highlights the problem area, stack, features, source code, and expandable implementation details."
+          eyebrow="SELECTED WORKS"
+          title="Things I've Built."
+          description="Projects built through experimentation, problem-solving and continuous learning."
         />
 
-        <motion.div
-          className="projects-stats-row"
-          aria-label="Portfolio metrics"
-          initial={{ opacity: 0, y: 30 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.2 }}
-          transition={{ duration: 0.7, ease: easeCustom }}
-        >
-          <div className="glass-card stat-box">
-            <FaFolderOpen aria-hidden="true" />
-            <strong>{stats.total}</strong>
-            <span>Total Projects</span>
+        <div className="tech-controls-row">
+          <div className="tech-filter-bar" role="tablist" aria-label="Filter projects by category">
+            {filters.map((filter, idx) => {
+              const isActive = activeFilter === filter;
+              const slug = toSlug(filter);
+              return (
+                <button
+                  key={filter}
+                  ref={(el) => {
+                    tabRefs.current[idx] = el;
+                  }}
+                  id={`projects-tab-${slug}`}
+                  type="button"
+                  role="tab"
+                  tabIndex={isActive ? 0 : -1}
+                  aria-selected={isActive}
+                  aria-controls="projects-showcase-panel"
+                  className={`tech-filter-tab ${isActive ? "is-active" : ""}`}
+                  onClick={() => handleFilterChange(filter)}
+                  onKeyDown={(event) => handleTabKeyDown(event, idx)}
+                >
+                  <span>{filter}</span>
+                  <span className="tech-filter-count">
+                    {String(categoryCounts[filter] ?? 0).padStart(2, "0")}
+                  </span>
+                </button>
+              );
+            })}
           </div>
-          <div className="glass-card stat-box">
-            <FaServer aria-hidden="true" />
-            <strong>{stats.fullStackCount}</strong>
-            <span>Full Stack</span>
-          </div>
-          <div className="glass-card stat-box">
-            <FaGlobe aria-hidden="true" />
-            <strong>{stats.activeDemos}</strong>
-            <span>Active Demos</span>
-          </div>
-          <div className="glass-card stat-box">
-            <FaGamepad aria-hidden="true" />
-            <strong>{stats.gamesCount}</strong>
-            <span>Web Games</span>
-          </div>
-        </motion.div>
 
-        <div className="filter-row" role="list" aria-label="Project filters">
-          {filters.map((filter) => (
-            <MagneticButton key={filter} distance={6}>
-              <button
-                type="button"
-                className={activeFilter === filter ? "active" : ""}
-                onClick={() => setActiveFilter(filter)}
-              >
-                {filter}
-              </button>
-            </MagneticButton>
-          ))}
+          <div className="tech-category-context" aria-live="polite">
+            <span className="tech-context-badge">
+              {activeFilter} · {String(filteredProjects.length).padStart(2, "0")}{" "}
+              {filteredProjects.length === 1 ? "PROJECT" : "PROJECTS"}
+            </span>
+            <p className="tech-context-copy">
+              {filterDescriptions[activeFilter] ?? filterDescriptions.All}
+            </p>
+          </div>
         </div>
 
-        {filteredProjects.length ? (
-          <motion.div
-            className="project-grid"
-            layout
-          >
-            <AnimatePresence mode="popLayout">
-              {filteredProjects.map((project, index) => (
-                <motion.article
-                  layout
-                  className="glass-card project-card"
-                  key={project.id}
-                  initial={{ opacity: 0, y: 60, scale: 0.96 }}
-                  whileInView={{ opacity: 1, y: 0, scale: 1 }}
-                  viewport={{ once: true, amount: 0.15 }}
-                  exit={{ opacity: 0, scale: 0.9, y: 10 }}
-                  transition={{ duration: 0.7, delay: index * 0.08, ease: easeCustom }}
-                >
-                  <div className={`project-banner tone-${project.imageTone}`} style={{ position: "relative" }}>
-                    {project.featured && (
-                      <div className="featured-badge">
-                        <FaStar aria-hidden="true" />
-                        <span>Featured</span>
-                      </div>
-                    )}
-                    <div className="project-window" style={{ display: "flex", flexDirection: "column", height: "100%", width: "100%" }}>
-                      <div className="project-window-bar">
-                        <span className="dot red" />
-                        <span className="dot yellow" />
-                        <span className="dot green" />
-                        <strong>{project.id}.app</strong>
-                      </div>
-                      <div className="project-window-body" style={{ flex: 1, padding: 0, position: "relative", overflow: "hidden" }}>
-                        <ProjectImage src={project.image} alt={project.title} onClick={() => setSelectedProject(project)} />
-                      </div>
-                    </div>
-                    
-                    <motion.div
-                      className="project-index"
-                      initial={{ opacity: 0, y: 30 }}
-                      whileInView={{ opacity: 1, y: 0 }}
-                      viewport={{ once: true }}
-                      transition={{ duration: 0.6, delay: 0.15 + index * 0.05, ease: easeCustom }}
-                    >
-                      <span>Case study</span>
-                      <strong>0{index + 1}</strong>
-                    </motion.div>
-                  </div>
-
-                  <div className="project-body">
-                    <div className="project-title-row">
-                      <span>{project.category}</span>
-                      <button type="button" onClick={() => setSelectedProject(project)}>
-                        Details
-                      </button>
-                    </div>
-                    <h3>{project.title}</h3>
-                    <p>{project.summary}</p>
-                    <p className="project-outcome">{project.outcome}</p>
-
-                    <div className="badge-row">
-                      {project.stack.map((tech) => (
-                        <motion.span
-                          key={tech}
-                          whileHover={{ scale: 1.05, y: -2 }}
-                          transition={{ duration: 0.2 }}
-                        >
-                          {tech}
-                        </motion.span>
-                      ))}
-                    </div>
-
-                    <ul className="feature-list">
-                      {project.features.slice(0, 4).map((feature) => (
-                        <li key={feature}>{feature}</li>
-                      ))}
-                    </ul>
-
-                    <div className="architecture-row" aria-label={`${project.title} architecture`}>
-                      {project.architecture.slice(0, 3).map((item) => (
-                        <span key={item}>{item}</span>
-                      ))}
-                    </div>
-
-                    <div className="project-actions">
-                      <MagneticButton distance={8}>
-                        <a className="button compact secondary" href={project.repo} target="_blank" rel="noreferrer">
-                          GitHub <FaGithub aria-hidden="true" />
-                        </a>
-                      </MagneticButton>
-                      {project.demo ? (
-                        <MagneticButton distance={8}>
-                          <a className="button compact primary" href={project.demo} target="_blank" rel="noreferrer">
-                            Live Demo <FaExternalLinkAlt aria-hidden="true" />
-                          </a>
-                        </MagneticButton>
-                      ) : (
-                        <span className="empty-state">Live demo coming soon</span>
-                      )}
-                    </div>
-                  </div>
-                </motion.article>
-              ))}
-            </AnimatePresence>
-          </motion.div>
-        ) : (
-          <div className="empty-panel">No projects match this filter yet.</div>
-        )}
+        <div
+          id="projects-showcase-panel"
+          role="tabpanel"
+          aria-labelledby={`projects-tab-${activeSlug}`}
+        >
+          {filteredProjects.length ? (
+            <div className="showcase-grid">
+              <AnimatePresence mode="popLayout">
+                {filteredProjects.map((project, index) => (
+                  <ProjectShowcaseCard
+                    key={project.id}
+                    project={project}
+                    displayIndex={index}
+                    projectNumber={projectNumberById.get(project.id) ?? String(index + 1).padStart(2, "0")}
+                    isFeaturedHero={activeFilter === "All" && project.id === "hostelhub"}
+                    canTilt={canTilt}
+                    animateEntrance={hasFiltered}
+                    onSelect={handleSelectProject}
+                    reducedMotion={shouldReduceMotion}
+                  />
+                ))}
+              </AnimatePresence>
+            </div>
+          ) : (
+            <div className="empty-panel">No projects match this category yet.</div>
+          )}
+        </div>
       </div>
 
-      <ProjectModal project={selectedProject} onClose={() => setSelectedProject(null)} />
+      <ProjectModal
+        project={modalState?.project ?? null}
+        projectNumber={modalState?.projectNumber ?? ""}
+        onClose={handleCloseModal}
+      />
     </section>
   );
 }
 
 export default Projects;
+

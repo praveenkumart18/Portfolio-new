@@ -1,14 +1,58 @@
-import { useEffect, useMemo, useState } from "react";
-import { motion } from "framer-motion";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { FaMoon, FaSun } from "react-icons/fa";
 import { HiMenuAlt3, HiX } from "react-icons/hi";
 import { navItems } from "../../constants/portfolio";
 import { useActiveSection } from "../../hooks/useActiveSection";
-import MagneticButton from "../ui/MagneticButton";
+import { scrollToId } from "../../utils/scroll";
+
+function LimeArrowIcon() {
+  return (
+    <span className="nav-connect-square" aria-hidden="true">
+      <svg
+        className="nav-connect-arrow"
+        width="12"
+        height="12"
+        viewBox="0 0 12 12"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <path
+          d="M2.5 6H9.5M9.5 6L6.5 3M9.5 6L6.5 9"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="square"
+          strokeLinejoin="miter"
+        />
+      </svg>
+    </span>
+  );
+}
+
+function LimeGeoMark() {
+  return (
+    <svg
+      className="nav-geo-icon"
+      width="12"
+      height="12"
+      viewBox="0 0 12 12"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <path d="M6 0.75L11.25 6L6 11.25L0.75 6L6 0.75Z" fill="#c5f36b" stroke="#17251d" strokeWidth="1" />
+      <rect x="4.75" y="4.75" width="2.5" height="2.5" fill="#17251d" />
+    </svg>
+  );
+}
 
 function Navbar({ theme, onToggleTheme }) {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const shouldReduceMotion = Boolean(useReducedMotion());
+  const menuButtonRef = useRef(null);
+  const firstMobileLinkRef = useRef(null);
+
   const sectionIds = useMemo(() => navItems.map((item) => item.href.replace("#", "")), []);
   const activeSection = useActiveSection(sectionIds);
 
@@ -19,59 +63,174 @@ function Navbar({ theme, onToggleTheme }) {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const handleNavigate = () => setOpen(false);
+  useEffect(() => {
+    if (!open) return undefined;
+
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+        menuButtonRef.current?.focus();
+      }
+    };
+
+    const handleResize = () => {
+      if (window.innerWidth > 860) {
+        setOpen(false);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("resize", handleResize);
+    firstMobileLinkRef.current?.focus();
+
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("resize", handleResize);
+    };
+  }, [open]);
+
+  const handleNavigate = (event, href) => {
+    event.preventDefault();
+    setOpen(false);
+    scrollToId(href);
+  };
 
   return (
     <motion.header
-      className={`site-header ${scrolled ? "is-scrolled" : ""}`}
-      initial={{ opacity: 0, y: -20 }}
+      className={`site-header ${scrolled ? "is-scrolled" : ""} ${open ? "is-menu-open" : ""}`}
+      initial={shouldReduceMotion ? false : { opacity: 0, y: -12 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.6, ease: [0.25, 0.1, 0.25, 1] }}
+      transition={{ duration: shouldReduceMotion ? 0 : 0.45, ease: [0.22, 1, 0.36, 1] }}
     >
-      <nav className="nav-shell" aria-label="Primary navigation">
-        <a className="brand" href="#home" onClick={handleNavigate} aria-label="Go to home">
-          <span>PK</span>
-          <strong>Praveen Kumar</strong>
+      <div className="nav-shell">
+        <a
+          className="nav-brand"
+          href="#home"
+          onClick={(event) => handleNavigate(event, "#home")}
+          aria-label="PK Praveen — Go to top"
+        >
+          <span className="nav-logo-pk">PK</span>
+          <span className="nav-logo-divider" aria-hidden="true" />
+          <span className="nav-logo-text">PRAVEEN</span>
+          <LimeGeoMark />
         </a>
 
-        <div className={`nav-links ${open ? "is-open" : ""}`}>
+        <nav className="nav-center" aria-label="Primary navigation">
           {navItems.map((item) => {
             const id = item.href.replace("#", "");
+            const isActive = activeSection === id;
             return (
               <a
                 key={item.href}
                 href={item.href}
-                className={activeSection === id ? "active" : ""}
-                onClick={handleNavigate}
+                className={`nav-link ${isActive ? "active" : ""}`}
+                aria-current={isActive ? "location" : undefined}
+                onClick={(event) => handleNavigate(event, item.href)}
               >
-                {item.label}
+                <span className="nav-link-indicator" aria-hidden="true" />
+                <span>{item.label}</span>
               </a>
             );
           })}
-        </div>
+        </nav>
 
-        <div className="nav-actions">
-          <MagneticButton distance={8}>
-            <button
-              className="icon-button"
-              type="button"
-              onClick={onToggleTheme}
-              aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
-            >
-              {theme === "dark" ? <FaSun aria-hidden="true" /> : <FaMoon aria-hidden="true" />}
-            </button>
-          </MagneticButton>
+        <div className="nav-right">
+          <a
+            className="nav-connect"
+            href="#contact"
+            onClick={(event) => handleNavigate(event, "#contact")}
+          >
+            <span className="nav-connect-text">LET&apos;S CONNECT</span>
+            <LimeArrowIcon />
+          </a>
+
           <button
-            className="icon-button menu-button"
+            className="icon-button nav-theme-button"
+            type="button"
+            onClick={onToggleTheme}
+            aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
+            title={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
+          >
+            {theme === "dark" ? <FaSun aria-hidden="true" /> : <FaMoon aria-hidden="true" />}
+          </button>
+
+          <button
+            ref={menuButtonRef}
+            className="icon-button nav-menu-button"
             type="button"
             onClick={() => setOpen((current) => !current)}
-            aria-label="Toggle menu"
+            aria-label={open ? "Close navigation menu" : "Open navigation menu"}
             aria-expanded={open}
+            aria-controls="mobile-nav-panel"
           >
             {open ? <HiX aria-hidden="true" /> : <HiMenuAlt3 aria-hidden="true" />}
           </button>
         </div>
-      </nav>
+      </div>
+
+      <AnimatePresence>
+        {open ? (
+          <>
+            <motion.div
+              className="mobile-nav-backdrop"
+              initial={shouldReduceMotion ? false : { opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={shouldReduceMotion ? undefined : { opacity: 0 }}
+              transition={{ duration: shouldReduceMotion ? 0 : 0.18 }}
+              onClick={() => setOpen(false)}
+              aria-hidden="true"
+            />
+            <motion.nav
+              id="mobile-nav-panel"
+              className="mobile-nav-panel"
+              aria-label="Mobile navigation"
+              initial={shouldReduceMotion ? false : { opacity: 0, y: -10, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={shouldReduceMotion ? undefined : { opacity: 0, y: -10, scale: 0.98 }}
+              transition={{ duration: shouldReduceMotion ? 0 : 0.22, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <div className="mobile-nav-header">
+                <span>NAVIGATION INDEX</span>
+                <span>{navItems.length.toString().padStart(2, "0")} SECTIONS</span>
+              </div>
+
+              <div className="mobile-nav-links">
+                {navItems.map((item, index) => {
+                  const id = item.href.replace("#", "");
+                  const isActive = activeSection === id;
+                  return (
+                    <a
+                      key={item.href}
+                      ref={index === 0 ? firstMobileLinkRef : undefined}
+                      href={item.href}
+                      className={`mobile-nav-link ${isActive ? "active" : ""}`}
+                      aria-current={isActive ? "location" : undefined}
+                      onClick={(event) => handleNavigate(event, item.href)}
+                    >
+                      <span className="mobile-nav-index">
+                        {String(index + 1).padStart(2, "0")}
+                      </span>
+                      <span className="mobile-nav-label">{item.label}</span>
+                      <span className="mobile-nav-dot" aria-hidden="true" />
+                    </a>
+                  );
+                })}
+              </div>
+
+              <div className="mobile-nav-footer">
+                <a
+                  className="nav-connect mobile-nav-connect"
+                  href="#contact"
+                  onClick={(event) => handleNavigate(event, "#contact")}
+                >
+                  <span className="nav-connect-text">LET&apos;S CONNECT</span>
+                  <LimeArrowIcon />
+                </a>
+              </div>
+            </motion.nav>
+          </>
+        ) : null}
+      </AnimatePresence>
     </motion.header>
   );
 }

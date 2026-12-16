@@ -12,7 +12,7 @@ export function useScrollProgress() {
 
     updateProgress();
     window.addEventListener("scroll", updateProgress, { passive: true });
-    window.addEventListener("resize", updateProgress);
+    window.addEventListener("resize", updateProgress, { passive: true });
 
     return () => {
       window.removeEventListener("scroll", updateProgress);

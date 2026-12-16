@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { FaArrowUp } from "react-icons/fa";
+import { scrollToTarget } from "../../scroll/storyState";
 
 function BackToTop() {
   const [visible, setVisible] = useState(false);
@@ -15,7 +16,7 @@ function BackToTop() {
     <button
       className={`back-to-top ${visible ? "is-visible" : ""}`}
       type="button"
-      onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+      onClick={() => scrollToTarget(0)}
       aria-label="Back to top"
     >
       <FaArrowUp aria-hidden="true" />

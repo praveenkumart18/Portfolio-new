@@ -1,20 +1,40 @@
 import { useEffect, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import "./LoadingScreen.css";
 
 function LoadingScreen({ onComplete }) {
-  const [progress, setProgress] = useState(0);
+  const shouldReduceMotion = Boolean(useReducedMotion());
+  const [progress, setProgress] = useState(() => (shouldReduceMotion ? 100 : 0));
   const [isFinished, setIsFinished] = useState(false);
   const [isMounted, setIsMounted] = useState(true);
 
   useEffect(() => {
-    // Lock scroll during loading
     const originalOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
-    let animationFrameId;
+    let animationFrameId = null;
+    let holdTimer = null;
+    let fadeTimer = null;
+
+    if (shouldReduceMotion) {
+      holdTimer = window.setTimeout(() => {
+        setIsFinished(true);
+        fadeTimer = window.setTimeout(() => {
+          setIsMounted(false);
+          document.body.style.overflow = originalOverflow;
+          if (onComplete) onComplete();
+        }, 120);
+      }, 120);
+
+      return () => {
+        if (holdTimer) window.clearTimeout(holdTimer);
+        if (fadeTimer) window.clearTimeout(fadeTimer);
+        document.body.style.overflow = originalOverflow;
+      };
+    }
+
     let startTime = null;
-    const duration = 1200; // 1.2s smooth count-up
+    const duration = 1100;
 
     const updateProgress = (timestamp) => {
       if (!startTime) startTime = timestamp;
@@ -26,15 +46,14 @@ function LoadingScreen({ onComplete }) {
       if (current < 100) {
         animationFrameId = requestAnimationFrame(updateProgress);
       } else {
-        // Complete and fade out
-        setTimeout(() => {
+        holdTimer = window.setTimeout(() => {
           setIsFinished(true);
-          setTimeout(() => {
+          fadeTimer = window.setTimeout(() => {
             setIsMounted(false);
             document.body.style.overflow = originalOverflow;
             if (onComplete) onComplete();
-          }, 450); // Fade animation duration
-        }, 180); // Brief hold at 100%
+          }, 420);
+        }, 160);
       }
     };
 
@@ -42,9 +61,11 @@ function LoadingScreen({ onComplete }) {
 
     return () => {
       if (animationFrameId) cancelAnimationFrame(animationFrameId);
+      if (holdTimer) window.clearTimeout(holdTimer);
+      if (fadeTimer) window.clearTimeout(fadeTimer);
       document.body.style.overflow = originalOverflow;
     };
-  }, [onComplete]);
+  }, [onComplete, shouldReduceMotion]);
 
   if (!isMounted) return null;
 
@@ -54,10 +75,13 @@ function LoadingScreen({ onComplete }) {
         <motion.div
           className="loading-screen-container"
           initial={{ opacity: 1 }}
-          exit={{ opacity: 0, y: -20, filter: "blur(8px)" }}
-          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+          exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -14, scale: 0.99 }}
+          transition={{
+            duration: shouldReduceMotion ? 0.12 : 0.42,
+            ease: [0.22, 1, 0.36, 1],
+          }}
           role="status"
-          aria-live="polite"
+          aria-label="Loading portfolio"
         >
           {/* Ambient background glow */}
           <div className="loading-bg-glow" />
@@ -66,9 +90,9 @@ function LoadingScreen({ onComplete }) {
             {/* Monogram Badge */}
             <motion.div
               className="loading-brand-badge"
-              initial={{ scale: 0.85, opacity: 0 }}
+              initial={shouldReduceMotion ? false : { scale: 0.88, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              transition={{ duration: 0.4, ease: "easeOut" }}
+              transition={{ duration: shouldReduceMotion ? 0 : 0.38, ease: [0.22, 1, 0.36, 1] }}
             >
               <div className="loading-mark-box">
                 <span className="loading-mark-text">PK</span>
@@ -79,13 +103,17 @@ function LoadingScreen({ onComplete }) {
             {/* Title / Eyebrow */}
             <motion.div
               className="loading-text-group"
-              initial={{ y: 10, opacity: 0 }}
+              initial={shouldReduceMotion ? false : { y: 10, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
-              transition={{ delay: 0.15, duration: 0.35 }}
+              transition={{
+                delay: shouldReduceMotion ? 0 : 0.12,
+                duration: shouldReduceMotion ? 0 : 0.35,
+                ease: [0.22, 1, 0.36, 1],
+              }}
             >
               <span className="loading-title">PRAVEEN KUMAR T</span>
               <span className="loading-subtitle">
-                PORTFOLIO <span className="loading-cursor">_</span>
+                THE DIGITAL FRONTIER <span className="loading-cursor">_</span>
               </span>
             </motion.div>
 
@@ -101,14 +129,16 @@ function LoadingScreen({ onComplete }) {
               </div>
 
               <div className="loading-meta-row">
-                <span className="loading-status-msg">
+                <span className="loading-status-msg" aria-live="polite">
                   {progress < 40
                     ? "INITIALIZING SYSTEM"
                     : progress < 80
                     ? "LOADING MODULES"
                     : "READY"}
                 </span>
-                <span className="loading-percentage">{progress}%</span>
+                <span className="loading-percentage" aria-hidden="true">
+                  {progress}%
+                </span>
               </div>
             </div>
           </div>

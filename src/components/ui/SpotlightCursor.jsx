@@ -47,7 +47,7 @@ export default function SpotlightCursor() {
         y: springY,
         translateX: "-50%",
         translateY: "-50%",
-        background: "radial-gradient(circle, rgba(34, 211, 238, 0.08) 0%, rgba(59, 130, 246, 0.03) 45%, transparent 70%)",
+        background: "radial-gradient(circle, rgba(197, 243, 107, 0.14) 0%, rgba(48, 74, 56, 0.04) 48%, transparent 72%)",
       }}
     />
   );

@@ -1,17 +1,17 @@
-import { motion, useScroll, useSpring } from "framer-motion";
-
-function ScrollProgress() {
-  const { scrollYProgress } = useScroll();
-  const scaleX = useSpring(scrollYProgress, {
-    stiffness: 120,
-    damping: 24,
-    restDelta: 0.001,
-  });
-
+function ScrollProgress({ progressBarRef, phaseLabelRef }) {
   return (
-    <div className="scroll-progress" aria-hidden="true">
-      <motion.span style={{ scaleX, transformOrigin: "0%" }} />
-    </div>
+    <>
+      <div className="scroll-progress" aria-hidden="true">
+        <span
+          ref={progressBarRef}
+          style={{ transform: "scaleX(0)", transformOrigin: "0%" }}
+        />
+      </div>
+      <div className="scroll-phase-indicator" aria-hidden="true">
+        <span className="scroll-phase-dot" />
+        <span ref={phaseLabelRef}>01 / INTRO</span>
+      </div>
+    </>
   );
 }
 

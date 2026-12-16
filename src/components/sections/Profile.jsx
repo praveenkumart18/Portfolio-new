@@ -1,99 +1,147 @@
-import { motion } from "framer-motion";
-import { FaArrowTrendUp, FaCodeBranch, FaGraduationCap } from "react-icons/fa6";
-import { fadeUp, staggerContainer } from "../../animations/variants";
-import { education, profile, profileHighlights, workingStyle } from "../../constants/portfolio";
+import { motion, useReducedMotion } from "framer-motion";
+import { FaArrowRight, FaGraduationCap } from "react-icons/fa6";
+import { aboutPillars, education, profile, workingStyle } from "../../constants/portfolio";
+import { scrollToId } from "../../utils/scroll";
 import SectionHeader from "../ui/SectionHeader";
-import ScrollWordReveal from "../ui/ScrollWordReveal";
+
+const easeCustom = [0.22, 1, 0.36, 1];
 
 function Profile() {
+  const shouldReduceMotion = Boolean(useReducedMotion());
+  const primaryEducation = education[0];
+
   return (
     <section id="profile" className="section-block profile-section">
       <div className="container">
         <SectionHeader
           number="02"
-          eyebrow="Developer Profile"
-          title="More than a student portfolio: a focused fresher profile with project evidence."
-          description="This section gives recruiters the short version of how I think, what I can build, and where I can contribute from day one."
+          eyebrow="ABOUT ME"
+          title="Curious Mind. Passionate Developer."
+          description="I'm Praveen Kumar, a software developer and MCA graduate from Kongu Engineering College. I enjoy building web applications, developing backend systems, designing APIs and exploring technologies that solve real-world problems."
         />
 
-        <div className="profile-layout">
+        <div className="about-layout">
           <motion.article
-            className="glass-card profile-narrative"
-            initial={{ opacity: 0, x: -28, y: 30 }}
-            whileInView={{ opacity: 1, x: 0, y: 0 }}
-            viewport={{ once: true, amount: 0.2 }}
-            transition={{ duration: 0.75, ease: [0.25, 0.1, 0.25, 1] }}
+            className="glass-card about-narrative-card"
+            initial={shouldReduceMotion ? false : { y: 18 }}
+            whileInView={{ y: 0 }}
+            viewport={{ once: true, amount: 0.15 }}
+            transition={{ duration: 0.65, ease: easeCustom }}
           >
-            <div className="profile-label">
-              <FaArrowTrendUp aria-hidden="true" />
-              <span>Internship-ready full-stack developer</span>
+            <div className="about-identity-line">
+              <span className="about-lime-mark" aria-hidden="true" />
+              <span>{profile.name}</span>
+              <span className="about-identity-sep" aria-hidden="true">
+                ·
+              </span>
+              <span>{profile.role}</span>
+              <span className="about-identity-sep" aria-hidden="true">
+                ·
+              </span>
+              <span>{profile.location}</span>
             </div>
-            <h3>{profile.role} with a product-minded approach to campus and business workflows.</h3>
-            
-            <ScrollWordReveal
-              text="I build applications around roles, permissions, forms, dashboards, and clear data movement. My strongest projects are not just UI screens; they include backend routes, database collections, authentication decisions, and admin-friendly workflows."
-            />
 
-            <ScrollWordReveal
-              text="I am looking for teams where I can contribute to React interfaces, Node/Express APIs, MongoDB-backed features, bug fixes, API testing, and production polish while learning from real engineering practices."
-            />
-          </motion.article>
+            <h3 className="about-lead-heading">
+              Practical full-stack systems shaped by clean APIs, structured data, and real user workflows.
+            </h3>
 
-          <motion.div
-            className="profile-detail-grid"
-            variants={staggerContainer}
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true, amount: 0.2 }}
-          >
-            {profileHighlights.map((item) => (
-              <motion.article className="glass-card detail-card" key={item.label} variants={fadeUp}>
-                <span>{item.label}</span>
-                <p>{item.value}</p>
-              </motion.article>
-            ))}
-          </motion.div>
-        </div>
+            <p className="about-reveal-copy">
+              My work bridges responsive React interfaces with dependable Node.js and Express.js backend services. Across projects like HostelHub, SwitchChat, and Employee Task Manager, I focus on clear role boundaries, JWT-secured endpoints, database modeling, and maintainable architecture.
+            </p>
 
-        <div className="profile-bottom-grid">
-          <motion.article
-            className="glass-card education-card"
-            initial={{ opacity: 0, y: 30 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.25 }}
-            transition={{ duration: 0.7, ease: [0.25, 0.1, 0.25, 1] }}
-          >
-            <div className="mini-heading">
-              <FaGraduationCap aria-hidden="true" />
-              <h3>Education</h3>
-            </div>
-            {education.map((item) => (
-              <div className="education-item" key={item.degree}>
-                <span>{item.period}</span>
-                <h4>{item.degree}</h4>
-                <strong>{item.place}</strong>
-                <p>{item.detail}</p>
+            <dl className="about-key-facts" aria-label="Professional highlights">
+              <div className="about-fact-item">
+                <dt>Degree</dt>
+                <dd>{primaryEducation.degree}</dd>
               </div>
-            ))}
+              <div className="about-fact-item">
+                <dt>Institution</dt>
+                <dd>{primaryEducation.place}</dd>
+              </div>
+              <div className="about-fact-item">
+                <dt>Graduation</dt>
+                <dd>{primaryEducation.period}</dd>
+              </div>
+            </dl>
+
+            <div className="about-pillars-grid">
+              {aboutPillars.map((pillar) => (
+                <div className="about-pillar-cell" key={pillar.label}>
+                  <div className="about-pillar-meta">
+                    <span className="about-pillar-index">{pillar.index}</span>
+                    <span>{pillar.label}</span>
+                  </div>
+                  <h4>{pillar.title}</h4>
+                  <p>{pillar.description}</p>
+                </div>
+              ))}
+            </div>
           </motion.article>
 
-          <motion.article
-            className="glass-card workflow-card"
-            initial={{ opacity: 0, y: 30 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.25 }}
-            transition={{ duration: 0.7, delay: 0.08, ease: [0.25, 0.1, 0.25, 1] }}
+          <motion.aside
+            className="glass-card about-education-card"
+            initial={shouldReduceMotion ? false : { y: 18 }}
+            whileInView={{ y: 0 }}
+            viewport={{ once: true, amount: 0.15 }}
+            transition={{ duration: 0.65, delay: 0.06, ease: easeCustom }}
           >
-            <div className="mini-heading">
-              <FaCodeBranch aria-hidden="true" />
-              <h3>How I Build</h3>
+            <div className="about-card-head">
+              <div className="about-card-title-group">
+                <span className="about-card-icon-box" aria-hidden="true">
+                  <FaGraduationCap />
+                </span>
+                <h3>Education</h3>
+              </div>
+              <span className="about-card-sub">ACADEMIC RECORD</span>
             </div>
-            <ol className="workflow-list">
-              {workingStyle.map((item) => (
-                <li key={item}>{item}</li>
+
+            <div className="about-education-list">
+              {education.map((item, idx) => (
+                <div
+                  className={`about-education-entry ${idx === 0 ? "is-primary" : ""}`}
+                  key={item.degree}
+                >
+                  <div className="about-edu-meta">
+                    <span>{item.period}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{item.level}</span>
+                  </div>
+                  <h4>{item.degree}</h4>
+                  <strong className="about-edu-place">{item.place}</strong>
+                  <p>{item.detail}</p>
+                </div>
               ))}
-            </ol>
-          </motion.article>
+            </div>
+
+            <div className="about-approach-strip">
+              <div className="about-approach-header">
+                <span className="about-approach-label">Development Workflow</span>
+                <span className="about-approach-count">
+                  {String(workingStyle.length).padStart(2, "0")} PRINCIPLES
+                </span>
+              </div>
+              <ol className="about-workflow-steps">
+                {workingStyle.map((step, index) => (
+                  <li key={step}>
+                    <span className="about-step-num">{String(index + 1).padStart(2, "0")}</span>
+                    <span>{step}</span>
+                  </li>
+                ))}
+              </ol>
+
+              <a
+                href="#projects"
+                className="about-evidence-link"
+                onClick={(event) => {
+                  event.preventDefault();
+                  scrollToId("#projects");
+                }}
+              >
+                <span>View Implemented Systems</span>
+                <FaArrowRight aria-hidden="true" />
+              </a>
+            </div>
+          </motion.aside>
         </div>
       </div>
     </section>

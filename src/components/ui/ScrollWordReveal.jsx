@@ -1,42 +1,69 @@
-import { useRef } from "react";
-import { motion, useScroll, useTransform, useReducedMotion } from "framer-motion";
+import { useEffect, useMemo, useRef } from "react";
+import { useReducedMotion } from "framer-motion";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
 
-function Word({ children, progress, range }) {
-  const opacity = useTransform(progress, range, [0.2, 1]);
-  return (
-    <motion.span style={{ opacity, display: "inline-block", marginRight: "0.28em" }}>
-      {children}
-    </motion.span>
-  );
-}
+gsap.registerPlugin(ScrollTrigger);
 
 export default function ScrollWordReveal({ text, className = "", as = "p" }) {
   const containerRef = useRef(null);
   const shouldReduceMotion = useReducedMotion();
+  const words = useMemo(() => text.split(" "), [text]);
 
-  const { scrollYProgress } = useScroll({
-    target: containerRef,
-    offset: ["start 85%", "end 50%"],
-  });
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container || shouldReduceMotion) return undefined;
 
-  const words = text.split(" ");
-  const Component = motion[as] || motion.p;
+    const isMobile = window.innerWidth < 768;
+    const wordEls = container.querySelectorAll(".scroll-word-token");
+    if (!wordEls.length) return undefined;
+
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        wordEls,
+        {
+          opacity: 0.16,
+          y: 8,
+          filter: isMobile ? "none" : "blur(4px)",
+        },
+        {
+          opacity: 1,
+          y: 0,
+          filter: isMobile ? "none" : "blur(0px)",
+          stagger: 0.035,
+          duration: 0.45,
+          ease: "power2.out",
+          clearProps: "filter,transform",
+          scrollTrigger: {
+            trigger: container,
+            start: "top 86%",
+            end: "bottom 58%",
+            scrub: 0.45,
+          },
+        },
+      );
+    }, container);
+
+    return () => ctx.revert();
+  }, [shouldReduceMotion, words]);
+
+  const Tag = as || "p";
 
   if (shouldReduceMotion) {
-    return <Component className={className}>{text}</Component>;
+    return <Tag className={className}>{text}</Tag>;
   }
 
   return (
-    <Component ref={containerRef} className={className}>
-      {words.map((word, i) => {
-        const start = i / words.length;
-        const end = Math.min(1, start + 1 / words.length);
-        return (
-          <Word key={i} progress={scrollYProgress} range={[start, end]}>
-            {word}
-          </Word>
-        );
-      })}
-    </Component>
+    <Tag ref={containerRef} className={`scroll-word-reveal ${className}`.trim()}>
+      {words.map((word, index) => (
+        <span
+          key={`${word}-${index}`}
+          className="scroll-word-token"
+          style={{ display: "inline-block", marginRight: "0.28em" }}
+        >
+          {word}
+        </span>
+      ))}
+    </Tag>
   );
 }
