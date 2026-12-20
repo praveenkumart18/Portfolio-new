@@ -59,7 +59,7 @@ function Profile() {
                 <dd>{primaryEducation.place}</dd>
               </div>
               <div className="about-fact-item">
-                <dt>Graduation</dt>
+                <dt>Duration</dt>
                 <dd>{primaryEducation.period}</dd>
               </div>
             </dl>

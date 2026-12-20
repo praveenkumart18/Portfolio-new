@@ -375,24 +375,30 @@ export default function KeyboardScene({
     };
   }, [instancedKeyMaterial, heroPMaterialBundle, heroKMaterialBundle, baseMaterials]);
 
-  // Compute responsive right-side keyboard transform & final center-right PK landing spot
+  // Compute responsive keyboard & final PK transforms across PC, mobile desktop-site (~980px), and mobile viewports
   const framing = useMemo(() => {
-    if (isCompactViewport) {
-      const boardScale = THREE.MathUtils.clamp((viewport.width * 0.86) / (layout.boardWidth + 1.0), 0.3, 0.52);
+    const aspect = viewport.width / Math.max(0.1, viewport.height);
+    if (isCompactViewport || aspect < 0.78) {
+      const boardScale = THREE.MathUtils.clamp((viewport.width * 0.82) / (layout.boardWidth + 1.0), 0.2, 0.5);
       const boardX = 0;
-      const boardY = viewport.height * 0.16;
+      const boardY = viewport.height * 0.22;
       const targetX = 0;
-      const targetY = viewport.height * 0.16;
-      const pkScale = THREE.MathUtils.clamp(viewport.width * 0.145, 0.85, 1.18);
+      const targetY = viewport.height * 0.235;
+      const pkScale = THREE.MathUtils.clamp(viewport.width * 0.145, 0.7, 1.12);
       return { boardScale, boardX, boardY, targetX, targetY, pkScale };
     }
 
-    const boardScale = THREE.MathUtils.clamp((viewport.width * 0.47) / (layout.boardWidth + 1.1), 0.32, 0.5);
-    const boardX = viewport.width * 0.21;
+    const isNarrowDesktop = viewport.width < 10.6;
+    const boardScale = THREE.MathUtils.clamp(
+      (viewport.width * (isNarrowDesktop ? 0.44 : 0.47)) / (layout.boardWidth + 1.1),
+      0.2,
+      0.5,
+    );
+    const boardX = viewport.width * (isNarrowDesktop ? 0.225 : 0.21);
     const boardY = -0.18;
-    const targetX = viewport.width * 0.21;
+    const targetX = boardX;
     const targetY = 0.08;
-    const pkScale = THREE.MathUtils.clamp(viewport.width * 0.095, 1.15, 1.52);
+    const pkScale = THREE.MathUtils.clamp(viewport.width * 0.095, 0.78, 1.52);
     return { boardScale, boardX, boardY, targetX, targetY, pkScale };
   }, [isCompactViewport, viewport.width, viewport.height, layout.boardWidth]);
 

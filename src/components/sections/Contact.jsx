@@ -16,6 +16,7 @@ import {
 } from "react-icons/fa6";
 import { profile, socials } from "../../data/portfolio";
 import SectionHeader from "../ui/SectionHeader";
+import { handleResumeDownload } from "../../utils/downloadResume";
 
 const initialForm = {
   name: "",
@@ -345,7 +346,8 @@ function Contact() {
                   <a
                     className="solutions-channel-row"
                     href={profile.resume}
-                    download="Praveen_Kumar_T_Resume.pdf"
+                    download="resume.pdf"
+                    onClick={(event) => handleResumeDownload(event, profile.resume, "resume.pdf")}
                   >
                     <div className="solutions-channel-icon" aria-hidden="true">
                       <FaFileArrowDown />

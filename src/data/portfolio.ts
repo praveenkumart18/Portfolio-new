@@ -1,14 +1,14 @@
 import type { IconType } from "react-icons";
 import {
+  FaBriefcase,
   FaCss3Alt,
   FaCode,
   FaDatabase,
-  FaDocker,
   FaEnvelope,
   FaGithub,
   FaGitAlt,
-  FaGraduationCap,
   FaHtml5,
+  FaLaptopCode,
   FaLayerGroup,
   FaLinkedin,
   FaNodeJs,
@@ -26,6 +26,7 @@ import {
   SiPostman,
 } from "react-icons/si";
 import { TbApi } from "react-icons/tb";
+import { VscVscode } from "react-icons/vsc";
 
 export interface Profile {
   name: string;
@@ -123,7 +124,7 @@ export interface ExperienceItem {
   meta: string;
   icon: IconType;
   details: string;
-  category: "Workshop" | "Certification" | "Competition" | "Academic";
+  category: "Full-Time" | "Internship" | "Workshop" | "Certification" | "Competition" | "Academic";
 }
 
 export const profile: Profile = {
@@ -228,9 +229,9 @@ export const aboutPillars: AboutPillar[] = [
 
 export const education: EducationItem[] = [
   {
-    degree: "Master of Computer Applications",
+    degree: "Master of Computer Applications (MCA)",
     place: "Kongu Engineering College",
-    period: "Completed March 2026",
+    period: "2024 - 2026",
     level: "Postgraduate Degree",
     detail:
       "Focused on web application engineering, backend systems, REST API architecture, and relational & document database management.",
@@ -337,7 +338,7 @@ export const skillGroups: SkillGroup[] = [
   {
     title: "Tools",
     categoryId: "tools",
-    description: "Version control workflows, collaborative repositories, and containerization.",
+    description: "Version control workflows, code editing, and API testing utilities.",
     icon: FaTools,
     skills: [
       {
@@ -353,10 +354,16 @@ export const skillGroups: SkillGroup[] = [
         focus: "Remote code collaboration, pull request workflows, and project release hosting.",
       },
       {
-        name: "Docker",
-        icon: FaDocker,
+        name: "VS Code",
+        icon: VscVscode,
         category: "Tools",
-        focus: "Containerized backend runtimes and reproducible environment packaging across setups.",
+        focus: "Primary development environment configured for React, Node.js debugging, and integrated terminal workflows.",
+      },
+      {
+        name: "Postman",
+        icon: SiPostman,
+        category: "Tools",
+        focus: "REST API endpoint verification, structured request collections, environment variables, and payload testing.",
       },
     ],
   },
@@ -612,6 +619,30 @@ export const projects: Project[] = [
 
 export const experience: ExperienceItem[] = [
   {
+    title: "Web Developer — SK Research Group of Companies, Madurai",
+    meta: "Jan 2027 – Working",
+    icon: FaBriefcase,
+    category: "Full-Time",
+    details:
+      "Developing, managing, and maintaining websites and web applications using PHP, MySQL, WordPress, and Hostinger. Working with VS Code for development, Adobe Photoshop and Adobe Illustrator for web graphics and design assets, and MS Word for documentation.",
+  },
+  {
+    title: "Web Developer Intern — SK Research Group of Companies, Madurai",
+    meta: "Dec 2026 – Jan 2027",
+    icon: FaLaptopCode,
+    category: "Internship",
+    details:
+      "Completed a Web Developer internship building and updating web pages using PHP, MySQL, WordPress, and Hostinger. Assisted with development in VS Code, visual asset editing in Adobe Photoshop and Adobe Illustrator, and content preparation in MS Word.",
+  },
+  {
+    title: "Software Developer Intern — A N Enterprises, Chennai",
+    meta: "Jan 2026 – Mar 2026",
+    icon: FaLaptopCode,
+    category: "Internship",
+    details:
+      "Developed responsive frontend interfaces using React.js with reusable components and state management, and built RESTful backend services with Node.js, Express.js, and PostgreSQL.",
+  },
+  {
     title: "MERN Stack Workshop",
     meta: "Hands-on Full-Stack Engineering",
     icon: FaCode,
@@ -626,22 +657,6 @@ export const experience: ExperienceItem[] = [
     category: "Certification",
     details:
       "Certified in API design, automated test script writing, environment variables, pre-request scripts, API mocking, and CI/CD collection automation.",
-  },
-  {
-    title: "Hackathon Prototypes",
-    meta: "Collaborative Time-Boxed Engineering",
-    icon: FaGraduationCap,
-    category: "Competition",
-    details:
-      "Collaborated in fast-paced sprint challenges to build working prototypes under strict deadlines, translating complex problem statements into functional web applications.",
-  },
-  {
-    title: "IBM Z Datathon",
-    meta: "Data Analysis & Algorithmic Problem Solving",
-    icon: FaDatabase,
-    category: "Competition",
-    details:
-      "Participated in competitive data challenge focused on structured problem decomposition, algorithmic evaluation, data integrity, and clear technical presentation.",
   },
 ];
 

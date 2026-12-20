@@ -3,6 +3,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { FaArrowDown, FaArrowRight, FaDownload } from "react-icons/fa";
 import { profile } from "../../constants/portfolio";
 import { scrollToId } from "../../utils/scroll";
+import { handleResumeDownload } from "../../utils/downloadResume";
 
 const KeyboardHeroCanvas = lazy(() => import("../hero3d/KeyboardHeroCanvas"));
 
@@ -146,7 +147,8 @@ function Hero({ theme = "light", introGateOpen = false }) {
             <a
               className="button secondary hero-cta-secondary"
               href={profile.resume}
-              download="Praveen_Kumar_Resume.pdf"
+              download="resume.pdf"
+              onClick={(event) => handleResumeDownload(event, profile.resume, "resume.pdf")}
             >
               <span>Download Resume</span>
               <FaDownload aria-hidden="true" />

@@ -3,6 +3,7 @@ import { FaArrowUp, FaEnvelope, FaFileArrowDown, FaGithub, FaLinkedin } from "re
 import { navItems, profile, socials } from "../../constants/portfolio";
 import { scrollToTarget } from "../../scroll/storyState";
 import { scrollToId } from "../../utils/scroll";
+import { handleResumeDownload } from "../../utils/downloadResume";
 
 const easeCustom = [0.22, 1, 0.36, 1];
 
@@ -95,7 +96,8 @@ function Footer() {
               <a
                 href={profile.resume}
                 className="footer-social-item"
-                download="Praveen_Kumar_T_Resume.pdf"
+                download="resume.pdf"
+                onClick={(event) => handleResumeDownload(event, profile.resume, "resume.pdf")}
               >
                 <span className="footer-social-icon" aria-hidden="true">
                   <FaFileArrowDown />

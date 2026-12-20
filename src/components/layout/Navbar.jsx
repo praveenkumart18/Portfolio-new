@@ -107,11 +107,11 @@ function Navbar({ theme, onToggleTheme }) {
           className="nav-brand"
           href="#home"
           onClick={(event) => handleNavigate(event, "#home")}
-          aria-label="PK Praveen — Go to top"
+          aria-label="PK Praveen Kumar — Go to top"
         >
           <span className="nav-logo-pk">PK</span>
           <span className="nav-logo-divider" aria-hidden="true" />
-          <span className="nav-logo-text">PRAVEEN</span>
+          <span className="nav-logo-text">PRAVEEN KUMAR</span>
           <LimeGeoMark />
         </a>
 

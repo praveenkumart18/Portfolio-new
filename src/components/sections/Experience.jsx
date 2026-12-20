@@ -6,12 +6,27 @@ import SectionHeader from "../ui/SectionHeader";
 
 const easeCustom = [0.22, 1, 0.36, 1];
 
-// Verified technology/focus keywords explicitly named in each experience item's existing details
+// Verified technology/focus keywords explicitly named in each experience item
 const verifiedExperienceTags = {
+  "Web Developer — SK Research Group of Companies, Madurai": [
+    "PHP",
+    "MySQL",
+    "WordPress",
+    "Hostinger",
+    "VS Code",
+    "Adobe Photoshop",
+    "Adobe Illustrator",
+  ],
+  "Web Developer Intern — SK Research Group of Companies, Madurai": [
+    "PHP",
+    "MySQL",
+    "WordPress",
+    "Hostinger",
+    "VS Code",
+  ],
+  "Software Developer Intern — A N Enterprises, Chennai": ["React.js", "Node.js", "Express.js", "PostgreSQL", "REST APIs"],
   "MERN Stack Workshop": ["React", "Express APIs", "MongoDB Atlas", "REST APIs"],
   "Postman Student Expert": ["API Design", "Automated Testing", "API Mocking", "CI/CD"],
-  "Hackathon Prototypes": ["Sprint Prototyping", "Web Applications"],
-  "IBM Z Datathon": ["Data Analysis", "Algorithmic Evaluation", "Data Integrity"],
 };
 
 function Experience() {
@@ -36,7 +51,7 @@ function Experience() {
           number="05"
           eyebrow="EXPERIENCE & EDUCATION"
           title="Hands-On Engineering & Academic Foundation."
-          description="Verified workshops, API certification, collaborative hackathons, and formal computer science degrees shaping my software engineering practice."
+          description="Work experience, internships, API certification, hands-on engineering workshops, and formal computer science degrees shaping my software engineering practice."
         />
 
         {/* Part A — Experience Vertical Timeline */}
@@ -44,7 +59,7 @@ function Experience() {
           <div className="exp-subhead">
             <div className="exp-subhead-left">
               <span className="exp-subhead-index">01</span>
-              <span className="exp-subhead-label">Experience, Certifications &amp; Competitions</span>
+              <span className="exp-subhead-label">Work Experience, Internships &amp; Certifications</span>
             </div>
             <span className="exp-subhead-count">
               {String(experience.length).padStart(2, "0")} VERIFIED MILESTONES
@@ -55,7 +70,7 @@ function Experience() {
             {experience.map((item, index) => {
               const Icon = item.icon;
               const tags = verifiedExperienceTags[item.title] ?? [];
-              const isCertification = item.category === "Certification";
+              const isCertification = item.category === "Certification" || item.category === "Full-Time";
 
               return (
                 <motion.li

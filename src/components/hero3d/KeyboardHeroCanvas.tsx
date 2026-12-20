@@ -67,7 +67,7 @@ export default function KeyboardHeroCanvas({
   const [isPlaying, setIsPlaying] = useState(!reducedMotion && !skipInitialIntro);
   const [skipSignal, setSkipSignal] = useState(0);
   const [isCompactViewport, setIsCompactViewport] = useState(() =>
-    typeof window !== "undefined" ? window.innerWidth < 768 : false,
+    typeof window !== "undefined" ? window.innerWidth <= 860 : false,
   );
   const [isTabHidden, setIsTabHidden] = useState(
     () => typeof document !== "undefined" && document.hidden,
@@ -88,7 +88,7 @@ export default function KeyboardHeroCanvas({
 
   useEffect(() => {
     const handleResize = () => {
-      setIsCompactViewport(window.innerWidth < 768);
+      setIsCompactViewport(window.innerWidth <= 860);
     };
     window.addEventListener("resize", handleResize, { passive: true });
     return () => window.removeEventListener("resize", handleResize);
