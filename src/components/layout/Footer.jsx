@@ -1,7 +1,6 @@
 import { motion, useReducedMotion } from "framer-motion";
-import { FaArrowUp, FaEnvelope, FaFileArrowDown, FaGithub, FaLinkedin } from "react-icons/fa6";
+import { FaEnvelope, FaFileArrowDown, FaGithub, FaLinkedin } from "react-icons/fa6";
 import { navItems, profile, socials } from "../../constants/portfolio";
-import { scrollToTarget } from "../../scroll/storyState";
 import { scrollToId } from "../../utils/scroll";
 import { handleResumeDownload } from "../../utils/downloadResume";
 
@@ -118,18 +117,6 @@ function Footer() {
               © {currentYear} {profile.name}
             </span>
           </div>
-
-          <button
-            type="button"
-            className="footer-top-btn"
-            onClick={() => scrollToTarget(0)}
-            aria-label="Scroll back to top"
-          >
-            <span>Back to Top</span>
-            <span className="footer-top-square" aria-hidden="true">
-              <FaArrowUp />
-            </span>
-          </button>
         </div>
       </div>
     </motion.footer>

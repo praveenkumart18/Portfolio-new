@@ -8,9 +8,9 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import {
-  BASE_CHARCOAL_HEX,
-  LIME_HEX,
-  PLATE_CHARCOAL_HEX,
+  ACCENT_BLUE_HEX,
+  BASE_NAVY_HEX,
+  PLATE_NAVY_HEX,
   buildKeyboardLayout,
   createBoardBaseGeometry,
   createContactShadowTexture,
@@ -73,6 +73,48 @@ const _boardPosVec = new THREE.Vector3();
 
 const BOARD_ROTATION = new THREE.Euler(0.46, -0.24, 0.03);
 const PK_CAMERA_ROTATION = new THREE.Euler(1.26, -0.14, 0.0);
+
+const THEME_TRANSITION_MS = 500;
+
+const LIGHT_THEME_COLORS = {
+  hemiSky: new THREE.Color("#FAF9F2"),
+  hemiGround: new THREE.Color("#C8CBE0"),
+  ambient: new THREE.Color("#FFFDF8"),
+  keyLight: new THREE.Color("#FFFCF5"),
+  fillLight: new THREE.Color("#DCE5FA"),
+  rimLight: new THREE.Color(ACCENT_BLUE_HEX),
+  shadowTint: new THREE.Color("#FFFFFF"),
+};
+
+const DARK_THEME_COLORS = {
+  hemiSky: new THREE.Color("#F4F5FA"),
+  hemiGround: new THREE.Color("#131F4A"),
+  ambient: new THREE.Color("#F2F4FC"),
+  keyLight: new THREE.Color("#FAFBFD"),
+  fillLight: new THREE.Color("#CFD8F0"),
+  rimLight: new THREE.Color("#5B8CFF"),
+  shadowTint: new THREE.Color("#020510"),
+};
+
+function solveCubicBezierY(x: number, x1 = 0.4, y1 = 0, x2 = 0.2, y2 = 1): number {
+  if (x <= 0) return 0;
+  if (x >= 1) return 1;
+  const cx = 3 * x1;
+  const bx = 3 * (x2 - x1) - cx;
+  const ax = 1 - cx - bx;
+  const cy = 3 * y1;
+  const by = 3 * (y2 - y1) - cy;
+  const ay = 1 - cy - by;
+
+  let t = x;
+  for (let i = 0; i < 6; i += 1) {
+    const xt = ((ax * t + bx) * t + cx) * t - x;
+    const dx = (3 * ax * t + 2 * bx) * t + cx;
+    if (Math.abs(dx) < 1e-6) break;
+    t = THREE.MathUtils.clamp(t - xt / dx, 0, 1);
+  }
+  return ((ay * t + by) * t + cy) * t;
+}
 
 export default function KeyboardScene({
   theme,
@@ -137,27 +179,32 @@ export default function KeyboardScene({
     };
   }, [geometries]);
 
-  // Paired Atlas Textures (Albedo + Emissive) & radial floor glow
-  const atlas = useMemo(() => {
+  // Paired Light & Dark Atlas Textures built once per layout so theme switching never rebuilds or flickers
+  const atlases = useMemo(() => {
     const labels = layout.keys.map((k) => k.label);
     const maxAniso = Math.min(4, gl.capabilities.getMaxAnisotropy() || 2);
-    return createKeyboardAtlasTextures(labels, maxAniso);
+    return {
+      light: createKeyboardAtlasTextures(labels, maxAniso, "light"),
+      dark: createKeyboardAtlasTextures(labels, maxAniso, "dark"),
+    };
   }, [layout.keys, gl]);
+  const atlas = atlases.light;
 
-  const darkBgColor = useMemo(() => new THREE.Color("#0C0E0D"), []);
   const slotTexture = useMemo(() => createRecessedSlotTexture(), []);
   const contactShadowTexture = useMemo(() => createContactShadowTexture(), []);
   const underglowTexture = useMemo(() => createUnderglowTexture(), []);
 
   useEffect(() => {
     return () => {
-      atlas.mapTexture.dispose();
-      atlas.emissiveTexture.dispose();
+      atlases.light.mapTexture.dispose();
+      atlases.light.emissiveTexture.dispose();
+      atlases.dark.mapTexture.dispose();
+      atlases.dark.emissiveTexture.dispose();
       slotTexture.dispose();
       contactShadowTexture.dispose();
       underglowTexture.dispose();
     };
-  }, [atlas, slotTexture, contactShadowTexture, underglowTexture]);
+  }, [atlases, slotTexture, contactShadowTexture, underglowTexture]);
 
   // RoomEnvironment PMREM built once per WebGL renderer so theme toggle never stalls or flickers
   useEffect(() => {
@@ -175,22 +222,28 @@ export default function KeyboardScene({
     };
   }, [gl, scene]);
 
-  // Live theme sync without reloading: background, environment contrast, ACESFilmic exposure & glow suppression
-  useEffect(() => {
-    const isDark = theme === "dark";
-    scene.background = isDark ? darkBgColor : null;
-    scene.environmentIntensity = isDark ? 0.34 : 0.18;
-    gl.toneMapping = THREE.ACESFilmicToneMapping;
-    gl.toneMappingExposure = isDark ? 0.98 : 1.06;
-  }, [gl, scene, theme, darkBgColor]);
+  // Smooth theme blend state (0 = light, 1 = dark) animated over 500ms in useFrame
+  const initialThemeMix = theme === "dark" ? 1 : 0;
+  const themeMixRef = useRef(initialThemeMix);
+  const themeAnimRef = useRef<{ from: number; to: number; start: number } | null>(null);
+  const prevThemeRef = useRef(theme);
+  const instancedThemeUniformRef = useRef<{ value: number }>({ value: initialThemeMix });
+  const heroPThemeUniformRef = useRef<{ value: number }>({ value: initialThemeMix });
+  const heroKThemeUniformRef = useRef<{ value: number }>({ value: initialThemeMix });
 
-  // Custom instanced MeshStandardMaterial with per-instance UV tile, alpha fade, and theme-aware lime rim
+  // Transparent canvas background so hero radial gradient shows through during theme transitions
+  useEffect(() => {
+    scene.background = null;
+    gl.toneMapping = THREE.ACESFilmicToneMapping;
+  }, [gl, scene]);
+
+  // Custom instanced MeshStandardMaterial with per-instance UV tile, alpha fade, and GPU-lerped theme textures
   const instancedKeyMaterial = useMemo(() => {
     const mat = new THREE.MeshStandardMaterial({
-      map: atlas.mapTexture,
-      emissiveMap: atlas.emissiveTexture,
+      map: atlases.light.mapTexture,
+      emissiveMap: atlases.light.emissiveTexture,
       emissive: new THREE.Color("#FFFFFF"),
-      emissiveIntensity: theme === "dark" ? 0.85 : 0.06,
+      emissiveIntensity: THREE.MathUtils.lerp(0.06, 0.25, themeMixRef.current),
       roughness: 0.62,
       metalness: 0.06,
       transparent: true,
@@ -199,6 +252,10 @@ export default function KeyboardScene({
     });
 
     mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uMapDark = { value: atlases.dark.mapTexture };
+      shader.uniforms.uEmissiveDark = { value: atlases.dark.emissiveTexture };
+      shader.uniforms.uThemeMix = instancedThemeUniformRef.current;
+
       shader.vertexShader = shader.vertexShader
         .replace(
           "#include <common>",
@@ -226,8 +283,20 @@ export default function KeyboardScene({
         .replace(
           "#include <common>",
           `#include <common>
+          uniform sampler2D uMapDark;
+          uniform sampler2D uEmissiveDark;
+          uniform float uThemeMix;
           varying float vKeyAlpha;
           varying float vKeyGlow;`,
+        )
+        .replace(
+          "#include <map_fragment>",
+          `#ifdef USE_MAP
+            vec4 sampledLight = texture2D( map, vMapUv );
+            vec4 sampledDark = texture2D( uMapDark, vMapUv );
+            vec4 sampledDiffuseColor = mix( sampledLight, sampledDark, uThemeMix );
+            diffuseColor *= sampledDiffuseColor;
+          #endif`,
         )
         .replace(
           "#include <alphamap_fragment>",
@@ -237,60 +306,119 @@ export default function KeyboardScene({
         )
         .replace(
           "#include <emissivemap_fragment>",
-          `#include <emissivemap_fragment>
+          `#ifdef USE_EMISSIVEMAP
+            vec4 emLight = texture2D( emissiveMap, vEmissiveMapUv );
+            vec4 emDark = texture2D( uEmissiveDark, vEmissiveMapUv );
+            vec4 emissiveColor = mix( emLight, emDark, uThemeMix );
+            totalEmissiveRadiance *= emissiveColor.rgb;
+          #endif
           totalEmissiveRadiance *= vKeyGlow * vKeyAlpha;`,
         );
     };
 
-    mat.customProgramCacheKey = () => "keyboard-instanced-keycap-v1";
+    mat.customProgramCacheKey = () => "keyboard-instanced-keycap-v2";
     return mat;
-  }, [atlas]);
+  }, [atlases]);
 
-  // Dedicated P and K materials so their glow pulses independently and stays crisp
+  // Dedicated P and K materials with GPU-blended light/dark atlas textures for seamless theme lerping
   const createHeroPKMaterial = useCallback(
-    (letter: "P" | "K") => {
-      const rect = atlas.tileRects.get(letter) ?? [0, 0, 1 / 8, 1 / 8];
-      const mapClone = atlas.mapTexture.clone();
+    (letter: "P" | "K", themeUniform: { value: number }) => {
+      const rect = atlases.light.tileRects.get(letter) ?? [0, 0, 1 / 8, 1 / 8];
+
+      const mapClone = atlases.light.mapTexture.clone();
       mapClone.repeat.set(rect[2], rect[3]);
       mapClone.offset.set(rect[0], rect[1]);
       mapClone.needsUpdate = true;
 
-      const emClone = atlas.emissiveTexture.clone();
+      const emClone = atlases.light.emissiveTexture.clone();
       emClone.repeat.set(rect[2], rect[3]);
       emClone.offset.set(rect[0], rect[1]);
       emClone.needsUpdate = true;
 
+      const mapDarkClone = atlases.dark.mapTexture.clone();
+      mapDarkClone.repeat.set(rect[2], rect[3]);
+      mapDarkClone.offset.set(rect[0], rect[1]);
+      mapDarkClone.needsUpdate = true;
+
+      const emDarkClone = atlases.dark.emissiveTexture.clone();
+      emDarkClone.repeat.set(rect[2], rect[3]);
+      emDarkClone.offset.set(rect[0], rect[1]);
+      emDarkClone.needsUpdate = true;
+
+      const material = new THREE.MeshStandardMaterial({
+        map: mapClone,
+        emissiveMap: emClone,
+        emissive: new THREE.Color("#FFFFFF"),
+        emissiveIntensity: THREE.MathUtils.lerp(0.06, 0.45, themeUniform.value),
+        roughness: 0.6,
+        metalness: 0.06,
+      });
+
+      material.onBeforeCompile = (shader) => {
+        shader.uniforms.uMapDark = { value: mapDarkClone };
+        shader.uniforms.uEmissiveDark = { value: emDarkClone };
+        shader.uniforms.uThemeMix = themeUniform;
+
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            "#include <common>",
+            `#include <common>
+            uniform sampler2D uMapDark;
+            uniform sampler2D uEmissiveDark;
+            uniform float uThemeMix;`,
+          )
+          .replace(
+            "#include <map_fragment>",
+            `#ifdef USE_MAP
+              vec4 sampledLight = texture2D( map, vMapUv );
+              vec4 sampledDark = texture2D( uMapDark, vMapUv );
+              vec4 sampledDiffuseColor = mix( sampledLight, sampledDark, uThemeMix );
+              diffuseColor *= sampledDiffuseColor;
+            #endif`,
+          )
+          .replace(
+            "#include <emissivemap_fragment>",
+            `#ifdef USE_EMISSIVEMAP
+              vec4 emLight = texture2D( emissiveMap, vEmissiveMapUv );
+              vec4 emDark = texture2D( uEmissiveDark, vEmissiveMapUv );
+              vec4 emissiveColor = mix( emLight, emDark, uThemeMix );
+              totalEmissiveRadiance *= emissiveColor.rgb;
+            #endif`,
+          );
+      };
+
+      material.customProgramCacheKey = () => `keyboard-hero-pk-v2-${letter}`;
+
       return {
-        material: new THREE.MeshStandardMaterial({
-          map: mapClone,
-          emissiveMap: emClone,
-          emissive: new THREE.Color("#FFFFFF"),
-          emissiveIntensity: 0.85,
-          roughness: 0.6,
-          metalness: 0.06,
-        }),
-        textures: [mapClone, emClone],
+        material,
+        textures: [mapClone, emClone, mapDarkClone, emDarkClone],
       };
     },
-    [atlas],
+    [atlases],
   );
 
-  const heroPMaterialBundle = useMemo(() => createHeroPKMaterial("P"), [createHeroPKMaterial]);
-  const heroKMaterialBundle = useMemo(() => createHeroPKMaterial("K"), [createHeroPKMaterial]);
+  const heroPMaterialBundle = useMemo(
+    () => createHeroPKMaterial("P", heroPThemeUniformRef.current),
+    [createHeroPKMaterial],
+  );
+  const heroKMaterialBundle = useMemo(
+    () => createHeroPKMaterial("K", heroKThemeUniformRef.current),
+    [createHeroPKMaterial],
+  );
 
-  // Matte #22262A keyboard base, #1B1E22 switch plate, recessed inner-shadow slots, faint dark underglow & light contact shadows
+  // Matte navy keyboard base, dark switch plate, recessed slots, blue underglow (dark) & contact shadows (light)
   const baseMaterials = useMemo(() => {
     const tray = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(BASE_CHARCOAL_HEX),
-      roughness: 0.74,
-      metalness: 0.14,
+      color: new THREE.Color(BASE_NAVY_HEX),
+      roughness: 0.72,
+      metalness: 0.16,
       transparent: true,
       opacity: 1,
     });
     const plate = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(PLATE_CHARCOAL_HEX),
+      color: new THREE.Color(PLATE_NAVY_HEX),
       roughness: 0.78,
-      metalness: 0.1,
+      metalness: 0.12,
       transparent: true,
       opacity: 1,
     });
@@ -303,18 +431,18 @@ export default function KeyboardScene({
       opacity: 1,
     });
     const underglow = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(LIME_HEX),
-      emissive: new THREE.Color(LIME_HEX),
-      emissiveIntensity: 0.9,
+      color: new THREE.Color(ACCENT_BLUE_HEX),
+      emissive: new THREE.Color(ACCENT_BLUE_HEX),
+      emissiveIntensity: 0.95,
       roughness: 0.45,
       metalness: 0.05,
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.28,
     });
     const floorGlow = new THREE.MeshBasicMaterial({
       map: underglowTexture,
       transparent: true,
-      opacity: 0.16,
+      opacity: 0.45,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -336,10 +464,24 @@ export default function KeyboardScene({
       opacity: 0,
       depthWrite: false,
     });
+    const glowP = new THREE.MeshBasicMaterial({
+      map: underglowTexture,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const glowK = new THREE.MeshBasicMaterial({
+      map: underglowTexture,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
     const stem = new THREE.MeshStandardMaterial({
-      color: new THREE.Color("#1E2225"),
+      color: new THREE.Color("#1E3A8A"),
       roughness: 0.65,
-      metalness: 0.1,
+      metalness: 0.12,
       transparent: true,
       opacity: 1,
     });
@@ -352,6 +494,8 @@ export default function KeyboardScene({
       contactShadowBase,
       contactShadowP,
       contactShadowK,
+      glowP,
+      glowK,
       stem,
     };
   }, [slotTexture, contactShadowTexture, underglowTexture]);
@@ -371,6 +515,8 @@ export default function KeyboardScene({
       baseMaterials.contactShadowBase.dispose();
       baseMaterials.contactShadowP.dispose();
       baseMaterials.contactShadowK.dispose();
+      baseMaterials.glowP.dispose();
+      baseMaterials.glowK.dispose();
       baseMaterials.stem.dispose();
     };
   }, [instancedKeyMaterial, heroPMaterialBundle, heroKMaterialBundle, baseMaterials]);
@@ -408,16 +554,25 @@ export default function KeyboardScene({
   const socketsInstancedRef = useRef<THREE.InstancedMesh | null>(null);
   const keyPRef = useRef<THREE.Group | null>(null);
   const keyKRef = useRef<THREE.Group | null>(null);
+  const keyPInnerRef = useRef<THREE.Group | null>(null);
+  const keyKInnerRef = useRef<THREE.Group | null>(null);
   const stemPRef = useRef<THREE.Mesh | null>(null);
   const stemKRef = useRef<THREE.Mesh | null>(null);
   const pkInteractiveGroupRef = useRef<THREE.Group | null>(null);
   const underglowLightRef = useRef<THREE.PointLight | null>(null);
+  const hemiLightRef = useRef<THREE.HemisphereLight | null>(null);
+  const ambientLightRef = useRef<THREE.AmbientLight | null>(null);
+  const keyLightRef = useRef<THREE.DirectionalLight | null>(null);
+  const fillLightRef = useRef<THREE.DirectionalLight | null>(null);
+  const rimLightRef = useRef<THREE.DirectionalLight | null>(null);
   const floorGlowMeshRef = useRef<THREE.Mesh | null>(null);
   const pkShadowGroupRef = useRef<THREE.Group | null>(null);
 
   const timelineRef = useRef<gsap.core.Timeline | null>(null);
   const hasStartedIntroRef = useRef(false);
-  const hoveredPKRef = useRef(false);
+  const keyHoverRef = useRef<{ P: boolean; K: boolean }>({ P: false, K: false });
+  const keyHoverValRef = useRef<{ P: number; K: number }>({ P: 0, K: 0 });
+  const keyPressStartRef = useRef<{ P: number | null; K: number | null }>({ P: null, K: null });
   const modeRef = useRef<"playing" | "settled">(
     reducedMotion || skipInitialIntro ? "settled" : "playing",
   );
@@ -550,28 +705,85 @@ export default function KeyboardScene({
       instBuffers.glowAttr.needsUpdate = true;
     }
 
-    // Theme-aware emissive & contact shadow rules
-    const isDark = theme === "dark";
+    // Apply smooth theme lerp (0 = light, 1 = dark) to lights, materials, shadows & glow
+    const t = themeMixRef.current;
+    instancedThemeUniformRef.current.value = t;
+    heroPThemeUniformRef.current.value = t;
+    heroKThemeUniformRef.current.value = t;
+
+    scene.environmentIntensity = THREE.MathUtils.lerp(0.18, 0.22, t);
+    gl.toneMappingExposure = THREE.MathUtils.lerp(1.06, 1.04, t);
+
+    if (hemiLightRef.current) {
+      hemiLightRef.current.color.lerpColors(LIGHT_THEME_COLORS.hemiSky, DARK_THEME_COLORS.hemiSky, t);
+      hemiLightRef.current.groundColor.lerpColors(
+        LIGHT_THEME_COLORS.hemiGround,
+        DARK_THEME_COLORS.hemiGround,
+        t,
+      );
+      hemiLightRef.current.intensity = THREE.MathUtils.lerp(0.96, 0.86, t);
+    }
+    if (ambientLightRef.current) {
+      ambientLightRef.current.color.lerpColors(LIGHT_THEME_COLORS.ambient, DARK_THEME_COLORS.ambient, t);
+      ambientLightRef.current.intensity = THREE.MathUtils.lerp(0.48, 0.42, t);
+    }
+    if (keyLightRef.current) {
+      keyLightRef.current.color.lerpColors(LIGHT_THEME_COLORS.keyLight, DARK_THEME_COLORS.keyLight, t);
+      keyLightRef.current.intensity = THREE.MathUtils.lerp(1.48, 1.46, t);
+    }
+    if (fillLightRef.current) {
+      fillLightRef.current.color.lerpColors(LIGHT_THEME_COLORS.fillLight, DARK_THEME_COLORS.fillLight, t);
+      fillLightRef.current.intensity = THREE.MathUtils.lerp(0.62, 0.54, t);
+    }
+    if (rimLightRef.current) {
+      rimLightRef.current.color.lerpColors(LIGHT_THEME_COLORS.rimLight, DARK_THEME_COLORS.rimLight, t);
+      rimLightRef.current.intensity = THREE.MathUtils.lerp(0.58, 0.72, t);
+    }
+
     const baseOp = baseOpacityRef.current.tray;
     baseMaterials.tray.opacity = baseOp;
     baseMaterials.plate.opacity = baseOp;
     baseMaterials.socket.opacity = baseOp;
 
-    // Dark theme: very faint lime underglow; Light theme: zero glow halo + soft ~25% contact shadows
-    baseMaterials.underglow.visible = isDark;
-    baseMaterials.floorGlow.visible = isDark;
-    baseMaterials.underglow.opacity = isDark ? baseOpacityRef.current.underglow * 0.22 : 0;
-    baseMaterials.floorGlow.opacity = isDark ? baseOpacityRef.current.underglow * 0.16 : 0;
+    // Soft dark drop shadow under keys in both themes; dark mode smoothly fades in subtle <= 0.12 blue glow
+    baseMaterials.underglow.visible = false;
+    baseMaterials.underglow.opacity = 0;
 
-    baseMaterials.contactShadowBase.visible = !isDark;
-    baseMaterials.contactShadowBase.opacity = !isDark ? baseOp * 0.25 : 0;
-    baseMaterials.contactShadowP.visible = !isDark;
-    baseMaterials.contactShadowK.visible = !isDark;
-    const pkShadowAlpha = !isDark ? baseOpacityRef.current.pkShadow * 0.25 : 0;
+    const floorGlowOpacity = baseOpacityRef.current.underglow * 0.85 * t;
+    baseMaterials.floorGlow.visible = floorGlowOpacity > 0.002;
+    baseMaterials.floorGlow.opacity = floorGlowOpacity;
+
+    baseMaterials.contactShadowBase.visible = true;
+    baseMaterials.contactShadowBase.color.lerpColors(
+      LIGHT_THEME_COLORS.shadowTint,
+      DARK_THEME_COLORS.shadowTint,
+      t,
+    );
+    baseMaterials.contactShadowBase.opacity = baseOp * THREE.MathUtils.lerp(0.25, 0.58, t);
+
+    baseMaterials.contactShadowP.visible = true;
+    baseMaterials.contactShadowK.visible = true;
+    baseMaterials.contactShadowP.color.lerpColors(
+      LIGHT_THEME_COLORS.shadowTint,
+      DARK_THEME_COLORS.shadowTint,
+      t,
+    );
+    baseMaterials.contactShadowK.color.lerpColors(
+      LIGHT_THEME_COLORS.shadowTint,
+      DARK_THEME_COLORS.shadowTint,
+      t,
+    );
+    const pkShadowAlpha = baseOpacityRef.current.pkShadow * THREE.MathUtils.lerp(0.25, 0.72, t);
     baseMaterials.contactShadowP.opacity = pkShadowAlpha;
     baseMaterials.contactShadowK.opacity = pkShadowAlpha;
 
-    instancedKeyMaterial.emissiveIntensity = isDark ? 0.85 : 0.06;
+    const pkGlowFloorAlpha = baseOpacityRef.current.pkShadow * t;
+    baseMaterials.glowP.visible = pkGlowFloorAlpha > 0.002;
+    baseMaterials.glowK.visible = pkGlowFloorAlpha > 0.002;
+    baseMaterials.glowP.opacity = pkGlowFloorAlpha;
+    baseMaterials.glowK.opacity = pkGlowFloorAlpha;
+
+    instancedKeyMaterial.emissiveIntensity = THREE.MathUtils.lerp(0.06, 0.25, t);
 
     if (boardGroupRef.current) {
       boardGroupRef.current.visible = baseOp > 0.004 || modeRef.current === "playing";
@@ -583,7 +795,7 @@ export default function KeyboardScene({
     }
 
     if (underglowLightRef.current) {
-      underglowLightRef.current.intensity = isDark ? 0.48 * baseOpacityRef.current.underglow : 0;
+      underglowLightRef.current.intensity = t * 0.18 * baseOpacityRef.current.underglow;
     }
 
     // Update Hero P & K transforms
@@ -607,12 +819,13 @@ export default function KeyboardScene({
       stemKRef.current.visible = pkK.stemAlpha > 0.02;
     }
 
-    // In Light theme keep lime rim crisp & non-emissive (no halo); in Dark theme allow subtle rim pulse
-    const pkGlowMultiplier = isDark ? 0.95 : 0.08;
+    // Keep P & K key face and white pixel letters crisp with NO glow in both themes
+    const pkGlowMultiplier = THREE.MathUtils.lerp(0.06, 0.45, t);
     heroPMaterialBundle.material.emissiveIntensity = pkP.glow * pkGlowMultiplier;
     heroKMaterialBundle.material.emissiveIntensity = pkK.glow * pkGlowMultiplier;
   }, [
-    theme,
+    gl,
+    scene,
     layout.otherKeys,
     instBuffers,
     instancedKeyMaterial,
@@ -1044,13 +1257,33 @@ export default function KeyboardScene({
     }
   }, [replaySignal, reducedMotion, startUnplugSequence]);
 
-  // Re-sync 3D materials, glow & contact shadows live on theme switch without reloading
+  // Smoothly lerp 3D materials, rim light, shadows & glow over 500ms on theme toggle
   useEffect(() => {
-    syncVisualBuffers();
-  }, [theme, syncVisualBuffers]);
+    const target = theme === "dark" ? 1 : 0;
+    if (prevThemeRef.current === theme) {
+      themeMixRef.current = target;
+      themeAnimRef.current = null;
+      syncVisualBuffers();
+      return;
+    }
+    prevThemeRef.current = theme;
 
-  // Subtle low-intensity Bloom Post-processing (Dark theme desktop hardware WebGL only; completely disabled in Light theme)
-  const bloomEnabled = theme === "dark" && !isCompactViewport && !isSoftwareGl;
+    if (reducedMotion) {
+      themeMixRef.current = target;
+      themeAnimRef.current = null;
+      syncVisualBuffers();
+      return;
+    }
+
+    themeAnimRef.current = {
+      from: themeMixRef.current,
+      to: target,
+      start: performance.now(),
+    };
+  }, [theme, reducedMotion, syncVisualBuffers]);
+
+  // Disable bloom in both themes so dark mode is a crisp mirror of light mode (no neon glow)
+  const bloomEnabled = false;
   const composerBundleRef = useRef<{
     composer: EffectComposer;
     bloomPass: UnrealBloomPass;
@@ -1115,9 +1348,23 @@ export default function KeyboardScene({
     bundle.bloomPass.resolution.set(size.width, size.height);
   }, [size.width, size.height, gl]);
 
-  // Frame loop: gentle idle float + smooth mouse parallax on settled PK + composer render
+  // Frame loop: smooth 500ms theme lerp + gentle idle float + mouse parallax on settled PK + composer render
   useFrame((_, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05);
+
+    const themeAnim = themeAnimRef.current;
+    if (themeAnim) {
+      const elapsed = performance.now() - themeAnim.start;
+      const linearT = THREE.MathUtils.clamp(elapsed / THEME_TRANSITION_MS, 0, 1);
+      const easedT = solveCubicBezierY(linearT);
+      themeMixRef.current = THREE.MathUtils.lerp(themeAnim.from, themeAnim.to, easedT);
+      syncVisualBuffers();
+      if (linearT >= 1) {
+        themeMixRef.current = themeAnim.to;
+        themeAnimRef.current = null;
+        syncVisualBuffers();
+      }
+    }
 
     if (modeRef.current === "settled" && pkInteractiveGroupRef.current) {
       if (!reducedMotion) {
@@ -1141,19 +1388,75 @@ export default function KeyboardScene({
           0,
         );
 
-        if (pkShadowGroupRef.current && theme === "light") {
-          const shadowScale = 1 - Math.sin(idleDriftRef.current * 1.45) * 0.03;
-          pkShadowGroupRef.current.position.set(parallaxRef.current.x * 0.16, 0, 0);
+        if (pkShadowGroupRef.current) {
+          const shadowDrift = 1 - themeMixRef.current;
+          const shadowScale = 1 - Math.sin(idleDriftRef.current * 1.45) * 0.03 * shadowDrift;
+          pkShadowGroupRef.current.position.set(parallaxRef.current.x * 0.16 * shadowDrift, 0, 0);
           pkShadowGroupRef.current.scale.set(shadowScale, 1, shadowScale);
+        }
+
+        // Independent per-key hover tilt/lift & click press-spring animation (0.34s total)
+        const now = performance.now();
+        const hoverBlend = 1 - Math.exp(-12 * dt);
+        const keyEntries: Array<["P" | "K", THREE.Group | null]> = [
+          ["P", keyPInnerRef.current],
+          ["K", keyKInnerRef.current],
+        ];
+        for (const [letter, innerGroup] of keyEntries) {
+          if (!innerGroup) continue;
+          const targetHover = keyHoverRef.current[letter] ? 1 : 0;
+          keyHoverValRef.current[letter] = THREE.MathUtils.lerp(
+            keyHoverValRef.current[letter],
+            targetHover,
+            hoverBlend,
+          );
+          const hv = keyHoverValRef.current[letter];
+
+          let press = 0;
+          const pressStart = keyPressStartRef.current[letter];
+          if (pressStart !== null) {
+            const elapsed = (now - pressStart) / 1000;
+            const downDur = 0.09;
+            const upDur = 0.25;
+            if (elapsed < downDur) {
+              const u = elapsed / downDur;
+              press = 1 - Math.pow(1 - u, 2);
+            } else if (elapsed < downDur + upDur) {
+              const u = (elapsed - downDur) / upDur;
+              // Smooth ease-out spring back with a subtle mechanical rebound
+              press = Math.pow(1 - u, 2) * Math.cos(u * Math.PI * 1.15);
+            } else {
+              keyPressStartRef.current[letter] = null;
+              press = 0;
+            }
+          }
+
+          const sign = letter === "P" ? 1 : -1;
+          innerGroup.position.set(0, hv * 0.08 - press * 0.22, -press * 0.12);
+          innerGroup.rotation.set(-hv * 0.08 + press * 0.06, 0, sign * hv * 0.07);
+          innerGroup.scale.setScalar(1 + hv * 0.025 - press * 0.06);
         }
       } else {
         pkInteractiveGroupRef.current.position.set(0, 0, 0);
         pkInteractiveGroupRef.current.rotation.set(0, 0, 0);
+        keyPInnerRef.current?.position.set(0, 0, 0);
+        keyPInnerRef.current?.rotation.set(0, 0, 0);
+        keyPInnerRef.current?.scale.setScalar(1);
+        keyKInnerRef.current?.position.set(0, 0, 0);
+        keyKInnerRef.current?.rotation.set(0, 0, 0);
+        keyKInnerRef.current?.scale.setScalar(1);
         if (pkShadowGroupRef.current) {
           pkShadowGroupRef.current.position.set(0, 0, 0);
           pkShadowGroupRef.current.scale.set(1, 1, 1);
         }
       }
+    } else if (modeRef.current !== "settled") {
+      keyPInnerRef.current?.position.set(0, 0, 0);
+      keyPInnerRef.current?.rotation.set(0, 0, 0);
+      keyPInnerRef.current?.scale.setScalar(1);
+      keyKInnerRef.current?.position.set(0, 0, 0);
+      keyKInnerRef.current?.rotation.set(0, 0, 0);
+      keyKInnerRef.current?.scale.setScalar(1);
     }
 
     if (composerBundleRef.current) {
@@ -1161,27 +1464,31 @@ export default function KeyboardScene({
     }
   }, bloomEnabled ? 1 : 0);
 
-  // Interactive PK replay click & pointer feedback
-  const handlePKClick = useCallback(
-    (e: { stopPropagation: () => void }) => {
+  // Independent interactive P / K key press & hover handlers
+  const handleKeyClick = useCallback(
+    (letter: "P" | "K") => (e: { stopPropagation: () => void }) => {
       e.stopPropagation();
       if (modeRef.current === "settled" && !reducedMotion) {
-        startUnplugSequence(Math.floor(performance.now()) % 10000);
+        keyPressStartRef.current[letter] = performance.now();
       }
     },
-    [reducedMotion, startUnplugSequence],
+    [reducedMotion],
   );
 
-  const handlePKPointerOver = useCallback(() => {
-    if (modeRef.current === "settled" && !reducedMotion) {
-      hoveredPKRef.current = true;
-      document.body.style.cursor = "pointer";
-    }
-  }, [reducedMotion]);
+  const handleKeyPointerOver = useCallback(
+    (letter: "P" | "K") => (e: { stopPropagation: () => void }) => {
+      e.stopPropagation();
+      if (modeRef.current === "settled" && !reducedMotion) {
+        keyHoverRef.current[letter] = true;
+        document.body.style.cursor = "pointer";
+      }
+    },
+    [reducedMotion],
+  );
 
-  const handlePKPointerOut = useCallback(() => {
-    if (hoveredPKRef.current) {
-      hoveredPKRef.current = false;
+  const handleKeyPointerOut = useCallback((letter: "P" | "K") => () => {
+    keyHoverRef.current[letter] = false;
+    if (!keyHoverRef.current.P && !keyHoverRef.current.K) {
       document.body.style.cursor = "";
     }
   }, []);
@@ -1194,49 +1501,36 @@ export default function KeyboardScene({
 
   const settledP = getPKSettledTransform("P");
   const settledK = getPKSettledTransform("K");
-  const isDark = theme === "dark";
 
   return (
     <>
-      {/* Theme-calibrated studio lighting: brighter soft low-contrast fill in Light theme, crisp rim & dark charcoal read in Dark theme */}
-      <hemisphereLight
-        args={[
-          isDark ? "#E6ECE8" : "#FAF7EE",
-          isDark ? "#121514" : "#CFCAC0",
-          isDark ? 0.18 : 0.92,
-        ]}
-      />
-      <ambientLight
-        intensity={isDark ? 0.22 : 0.44}
-        color={isDark ? "#DCE1DE" : "#FFFDF7"}
-      />
+      {/* Mirrored soft studio lighting driven by themeMixRef in useFrame so light & dark blend seamlessly */}
+      <hemisphereLight ref={hemiLightRef} />
+      <ambientLight ref={ambientLightRef} />
       <directionalLight
+        ref={keyLightRef}
         position={[4.2, 8.4, 6.2]}
-        intensity={isDark ? 1.48 : 1.42}
-        color={isDark ? "#F4F2EA" : "#FFFCF4"}
         castShadow={!isSoftwareGl}
         shadow-mapSize={[1024, 1024]}
         shadow-bias={-0.0004}
       />
       <directionalLight
+        ref={fillLightRef}
         position={[-4.8, 2.4, 5.6]}
-        intensity={isDark ? 0.45 : 0.56}
-        color={isDark ? "#D2D7D3" : "#EFECE2"}
       />
       <directionalLight
+        ref={rimLightRef}
         position={[-6.2, 3.8, -7.0]}
-        intensity={isDark ? 1.08 : 0.44}
-        color={LIME_HEX}
       />
 
-      {/* Very faint lime underglow point light beneath the keyboard deck (Dark theme only) */}
+      {/* Underglow light smoothly faded by themeMixRef */}
       <pointLight
         ref={underglowLightRef}
         position={[framing.boardX, framing.boardY - 0.55, 0.3]}
-        intensity={isDark ? 0.48 : 0}
-        distance={7.5}
+        intensity={0}
+        distance={8.5}
         decay={2}
-        color={LIME_HEX}
+        color={ACCENT_BLUE_HEX}
       />
 
       {/* Keyboard Deck Group (tray, switch plate, switch sockets, underglow/contact shadow, instanced keycaps) */}
@@ -1263,31 +1557,28 @@ export default function KeyboardScene({
           receiveShadow
         />
 
-        {/* Very Faint Lime Underglow Rim (Dark theme only) */}
+        {/* Very Faint Lime Underglow Rim (visibility managed smoothly via material) */}
         <mesh
           geometry={geometries.underglowRim}
           material={baseMaterials.underglow}
           position={[0, -0.36, 0]}
-          visible={isDark}
         />
 
-        {/* Very Faint Floor Underglow (Dark theme only) */}
+        {/* Very Faint Floor Underglow (visibility & opacity managed smoothly via material) */}
         <mesh
           ref={floorGlowMeshRef}
           position={[0, -0.46, 0]}
           rotation={[-Math.PI / 2, 0, 0]}
           material={baseMaterials.floorGlow}
-          visible={isDark}
         >
           <planeGeometry args={[layout.boardWidth + 5.2, layout.boardDepth + 4.8]} />
         </mesh>
 
-        {/* Soft Blurred Contact Shadow beneath Keyboard Base (~25% opacity, Light theme only) */}
+        {/* Soft Blurred Contact Shadow beneath Keyboard Base (both themes; dark-tinted in dark mode) */}
         <mesh
           position={[0, -0.46, 0.08]}
           rotation={[-Math.PI / 2, 0, 0]}
           material={baseMaterials.contactShadowBase}
-          visible={!isDark}
         >
           <planeGeometry args={[layout.boardWidth + 2.8, layout.boardDepth + 2.6]} />
         </mesh>
@@ -1311,44 +1602,53 @@ export default function KeyboardScene({
         />
       </group>
 
-      {/* Hero "P" and "K" Composite Keycaps (idle float + mouse parallax + click-to-replay) */}
-      <group
-        ref={pkInteractiveGroupRef}
-        onClick={handlePKClick}
-        onPointerOver={handlePKPointerOver}
-        onPointerOut={handlePKPointerOut}
-      >
-        <group ref={keyPRef}>
-          <mesh
-            geometry={geometries.keycap}
-            material={heroPMaterialBundle.material}
-            castShadow={!isSoftwareGl}
-            receiveShadow
-          />
-          <mesh
-            ref={stemPRef}
-            geometry={geometries.stem}
-            material={baseMaterials.stem}
-          />
+      {/* Hero "P" and "K" Composite Keycaps (idle float + mouse parallax + independent hover & press) */}
+      <group ref={pkInteractiveGroupRef}>
+        <group
+          ref={keyPRef}
+          onClick={handleKeyClick("P")}
+          onPointerOver={handleKeyPointerOver("P")}
+          onPointerOut={handleKeyPointerOut("P")}
+        >
+          <group ref={keyPInnerRef}>
+            <mesh
+              geometry={geometries.keycap}
+              material={heroPMaterialBundle.material}
+              castShadow={!isSoftwareGl}
+              receiveShadow
+            />
+            <mesh
+              ref={stemPRef}
+              geometry={geometries.stem}
+              material={baseMaterials.stem}
+            />
+          </group>
         </group>
 
-        <group ref={keyKRef}>
-          <mesh
-            geometry={geometries.keycap}
-            material={heroKMaterialBundle.material}
-            castShadow={!isSoftwareGl}
-            receiveShadow
-          />
-          <mesh
-            ref={stemKRef}
-            geometry={geometries.stem}
-            material={baseMaterials.stem}
-          />
+        <group
+          ref={keyKRef}
+          onClick={handleKeyClick("K")}
+          onPointerOver={handleKeyPointerOver("K")}
+          onPointerOut={handleKeyPointerOut("K")}
+        >
+          <group ref={keyKInnerRef}>
+            <mesh
+              geometry={geometries.keycap}
+              material={heroKMaterialBundle.material}
+              castShadow={!isSoftwareGl}
+              receiveShadow
+            />
+            <mesh
+              ref={stemKRef}
+              geometry={geometries.stem}
+              material={baseMaterials.stem}
+            />
+          </group>
         </group>
       </group>
 
-      {/* Soft Blurred Contact Shadows beneath final P and K keys (~25% opacity, Light theme only) */}
-      <group ref={pkShadowGroupRef} visible={!isDark}>
+      {/* Soft Dark Drop Shadows (both themes) & Subtle Blue Glow (Dark theme, max 0.12) beneath P and K keys */}
+      <group ref={pkShadowGroupRef}>
         <mesh
           position={[settledP.x, settledP.y - framing.pkScale * 0.82, settledP.z - 0.25]}
           rotation={[-Math.PI / 2 + 0.16, 0, 0]}
@@ -1362,6 +1662,21 @@ export default function KeyboardScene({
           material={baseMaterials.contactShadowK}
         >
           <planeGeometry args={[framing.pkScale * 1.48, framing.pkScale * 1.24]} />
+        </mesh>
+
+        <mesh
+          position={[settledP.x, settledP.y - framing.pkScale * 0.78, settledP.z - 0.2]}
+          rotation={[-Math.PI / 2 + 0.18, 0, 0]}
+          material={baseMaterials.glowP}
+        >
+          <planeGeometry args={[framing.pkScale * 2.05, framing.pkScale * 1.65]} />
+        </mesh>
+        <mesh
+          position={[settledK.x, settledK.y - framing.pkScale * 0.78, settledK.z - 0.2]}
+          rotation={[-Math.PI / 2 + 0.18, 0, 0]}
+          material={baseMaterials.glowK}
+        >
+          <planeGeometry args={[framing.pkScale * 2.05, framing.pkScale * 1.65]} />
         </mesh>
       </group>
     </>

@@ -4,6 +4,7 @@ import { FaArrowDown, FaArrowRight, FaDownload } from "react-icons/fa";
 import { profile } from "../../constants/portfolio";
 import { scrollToId } from "../../utils/scroll";
 import { handleResumeDownload } from "../../utils/downloadResume";
+import { spawnPixelBurst } from "../../utils/pixelBurst";
 
 const KeyboardHeroCanvas = lazy(() => import("../hero3d/KeyboardHeroCanvas"));
 
@@ -74,6 +75,7 @@ function Hero({ theme = "light", introGateOpen = false }) {
   }, [heroRevealed, introGateOpen]);
 
   const handleExploreClick = (event) => {
+    spawnPixelBurst(event);
     event.preventDefault();
     scrollToId("#projects");
   };
@@ -118,7 +120,7 @@ function Hero({ theme = "light", introGateOpen = false }) {
 
           <div className="hero-headline-mask">
             <motion.h1 className="hero-headline" variants={headlineRise}>
-              Building Digital Experiences.
+              Building Digital <span>Experiences.</span>
             </motion.h1>
           </div>
 

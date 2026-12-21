@@ -1,10 +1,83 @@
 import * as THREE from "three";
 
-export const LIME_HEX = "#A8DD3A";
-export const BASE_CHARCOAL_HEX = "#22262A";
-export const PLATE_CHARCOAL_HEX = "#1B1E22";
-export const KEYCAP_BODY_HEX = "#1A1D1B";
-export const LEGEND_WARM_WHITE_HEX = "#F2F0E6";
+export const ACCENT_BLUE_HEX = "#2F6BFF";
+export const ACCENT_BLUE_DARK_HEX = "#1E3A8A";
+export const BASE_NAVY_HEX = "#0B1F5C";
+export const PLATE_NAVY_HEX = "#07143D";
+export const KEYCAP_FACE_LIGHT_HEX = "#0B1F5C";
+export const KEYCAP_FACE_DARK_HEX = "#0A1230";
+export const LEGEND_WHITE_HEX = "#F4F3EC";
+
+const PIXEL_GLYPHS: Record<"P" | "K", string[]> = {
+  P: [
+    "111110",
+    "111111",
+    "110011",
+    "111111",
+    "111110",
+    "110000",
+    "110000",
+  ],
+  K: [
+    "110011",
+    "110110",
+    "111100",
+    "111100",
+    "110110",
+    "110011",
+    "110011",
+  ],
+};
+
+function drawPixelGlyph(
+  ctx: CanvasRenderingContext2D,
+  letter: "P" | "K",
+  cx: number,
+  cy: number,
+  pixelSize: number,
+  color: string,
+) {
+  const rows = PIXEL_GLYPHS[letter];
+  const rowCount = rows.length;
+  const colCount = rows[0].length;
+  const startX = cx - (colCount * pixelSize) / 2;
+  const startY = cy - (rowCount * pixelSize) / 2;
+  ctx.fillStyle = color;
+  for (let r = 0; r < rowCount; r += 1) {
+    const line = rows[r];
+    for (let c = 0; c < colCount; c += 1) {
+      if (line[c] === "1") {
+        ctx.fillRect(
+          Math.round(startX + c * pixelSize),
+          Math.round(startY + r * pixelSize),
+          Math.ceil(pixelSize),
+          Math.ceil(pixelSize),
+        );
+      }
+    }
+  }
+}
+
+function drawRoundedStrokeRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
 
 export interface KeyCapSpec {
   id: string;
@@ -406,18 +479,21 @@ export interface KeyboardAtlasBundle {
 
 /**
  * Generates paired 8x8 CanvasTextures for:
- *  - Albedo: matte dark charcoal (#1A1D1B) keycaps + warm white (#F2F0E6) legends + thin #A8DD3A rim hairline
- *  - Emissive: thin #A8DD3A rim light around keycap edges (and subtle reveal highlight for PK), no hazy flood
+ *  - Albedo: electric blue (#2F6BFF / #1E3A8A) keycap body/sides, navy face (#0B1F5C light / #0A1230 dark),
+ *    thin blue inner outline, crisp pixel-style P and K glyphs & Pixelify Sans legends
+ *  - Emissive: thin electric blue rim highlight around face outline & subtle glow on dark theme
  */
 export function createKeyboardAtlasTextures(
   labels: string[],
   maxAnisotropy = 4,
+  theme: "light" | "dark" = "light",
 ): KeyboardAtlasBundle {
   const uniqueLabels = Array.from(new Set(labels));
   const cols = 8;
   const rows = 8;
   const cellPx = 128;
   const size = cols * cellPx;
+  const faceHex = theme === "dark" ? KEYCAP_FACE_DARK_HEX : KEYCAP_FACE_LIGHT_HEX;
 
   const mapCanvas = document.createElement("canvas");
   mapCanvas.width = size;
@@ -432,7 +508,7 @@ export function createKeyboardAtlasTextures(
   const tileRects = new Map<string, [number, number, number, number]>();
 
   if (mapCtx && emCtx) {
-    mapCtx.fillStyle = KEYCAP_BODY_HEX;
+    mapCtx.fillStyle = ACCENT_BLUE_HEX;
     mapCtx.fillRect(0, 0, size, size);
 
     emCtx.fillStyle = "#000000";
@@ -449,76 +525,72 @@ export function createKeyboardAtlasTextures(
       const v0 = 1 - (row + 1) / rows;
       tileRects.set(label, [u0, v0, 1 / cols, 1 / rows]);
 
-      // --- Albedo Tile (#1A1D1B matte dark charcoal body) ---
-      const dishGrad = mapCtx.createRadialGradient(
-        px + cellPx * 0.5,
-        py + cellPx * 0.48,
-        cellPx * 0.04,
-        px + cellPx * 0.5,
-        py + cellPx * 0.5,
-        cellPx * 0.62,
-      );
-      dishGrad.addColorStop(0, "#1F2320");
-      dishGrad.addColorStop(0.75, KEYCAP_BODY_HEX);
-      dishGrad.addColorStop(1, "#141715");
-      mapCtx.fillStyle = dishGrad;
+      // --- Albedo Tile: blue (#2F6BFF) outer body / skirt with darker #1E3A8A chamfer ---
+      mapCtx.fillStyle = ACCENT_BLUE_HEX;
       mapCtx.fillRect(px, py, cellPx, cellPx);
 
-      // Thin lime (#A8DD3A) rim accent along lower chamfer edge (matches skirt UV band)
-      const rimHeight = Math.round(cellPx * 0.055);
-      const rimGrad = mapCtx.createLinearGradient(0, py + cellPx - rimHeight, 0, py + cellPx);
-      rimGrad.addColorStop(0, "#1A1D1B");
-      rimGrad.addColorStop(0.55, "rgba(168, 221, 58, 0.36)");
-      rimGrad.addColorStop(1, "rgba(168, 221, 58, 0.82)");
-      mapCtx.fillStyle = rimGrad;
+      // Subtle vertical bevel darkening toward keycap bottom skirt (matches skirt UV band)
+      const rimHeight = Math.round(cellPx * 0.085);
+      const skirtGrad = mapCtx.createLinearGradient(0, py + cellPx - rimHeight, 0, py + cellPx);
+      skirtGrad.addColorStop(0, ACCENT_BLUE_HEX);
+      skirtGrad.addColorStop(0.55, "#2557D6");
+      skirtGrad.addColorStop(1, ACCENT_BLUE_DARK_HEX);
+      mapCtx.fillStyle = skirtGrad;
       mapCtx.fillRect(px, py + cellPx - rimHeight, cellPx, rimHeight);
 
-      // Hairline crown edge rim (#A8DD3A)
-      mapCtx.strokeStyle = "rgba(168, 221, 58, 0.42)";
-      mapCtx.lineWidth = 1.25;
-      mapCtx.strokeRect(px + 10.5, py + 10.5, cellPx - 21, cellPx - 21);
+      // Inset rounded dark navy keycap face (#0B1F5C light / #0A1230 dark)
+      const pad = 12;
+      drawRoundedStrokeRect(mapCtx, px + pad, py + pad, cellPx - pad * 2, cellPx - pad * 2, 10);
+      mapCtx.fillStyle = faceHex;
+      mapCtx.fill();
 
-      // Warm white (#F2F0E6) monospace legend
+      // Thin darker edge frame outside face
+      drawRoundedStrokeRect(mapCtx, px + pad - 1.5, py + pad - 1.5, cellPx - (pad - 1.5) * 2, cellPx - (pad - 1.5) * 2, 11);
+      mapCtx.strokeStyle = ACCENT_BLUE_DARK_HEX;
+      mapCtx.lineWidth = 3;
+      mapCtx.stroke();
+
+      // Crisp thin electric blue inner outline on key face
+      drawRoundedStrokeRect(mapCtx, px + pad + 4, py + pad + 4, cellPx - (pad + 4) * 2, cellPx - (pad + 4) * 2, 7);
+      mapCtx.strokeStyle = theme === "dark" ? "#5B8CFF" : ACCENT_BLUE_HEX;
+      mapCtx.lineWidth = 2.5;
+      mapCtx.stroke();
+
+      // Bold pixel-style P and K glyphs; crisp monospace/pixel legends for other keys
       const isSingle = label.length === 1;
       const isHero = label === "P" || label === "K";
-      const fontSize = isHero ? 56 : isSingle ? 45 : label.length <= 3 ? 24 : 18;
-      mapCtx.font = `600 ${fontSize}px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace`;
-      mapCtx.textAlign = "center";
-      mapCtx.textBaseline = "middle";
-      mapCtx.fillStyle = LEGEND_WARM_WHITE_HEX;
-      if (label !== "SPACE") {
-        mapCtx.fillText(label, px + cellPx * 0.5, py + cellPx * 0.51);
+      if (isHero) {
+        drawPixelGlyph(mapCtx, label, px + cellPx * 0.5, py + cellPx * 0.5, 8.5, "#FFFFFF");
       } else {
-        mapCtx.fillRect(px + cellPx * 0.31, py + cellPx * 0.52, cellPx * 0.38, 3.5);
+        const fontSize = isSingle ? 40 : label.length <= 3 ? 22 : 16;
+        mapCtx.font = `700 ${fontSize}px "Pixelify Sans", ui-monospace, Menlo, Consolas, monospace`;
+        mapCtx.textAlign = "center";
+        mapCtx.textBaseline = "middle";
+        mapCtx.fillStyle = LEGEND_WHITE_HEX;
+        if (label !== "SPACE") {
+          mapCtx.fillText(label, px + cellPx * 0.5, py + cellPx * 0.51);
+        } else {
+          mapCtx.fillRect(px + cellPx * 0.31, py + cellPx * 0.52, cellPx * 0.38, 4);
+        }
       }
 
-      // --- Emissive Mask Tile (Lime #A8DD3A thin rim edge only, keeping body deep charcoal) ---
+      // --- Emissive Mask Tile (NO glow on white pixel letters; thin #5B8CFF edge rim in dark mode) ---
       emCtx.fillStyle = "#000000";
       emCtx.fillRect(px, py, cellPx, cellPx);
 
-      // Thin lime emissive rim along keycap edge skirt
-      const emRimGrad = emCtx.createLinearGradient(0, py + cellPx - rimHeight, 0, py + cellPx);
-      emRimGrad.addColorStop(0, "rgba(0, 0, 0, 0)");
-      emRimGrad.addColorStop(0.5, "rgba(168, 221, 58, 0.38)");
-      emRimGrad.addColorStop(1, "rgba(168, 221, 58, 0.85)");
-      emCtx.fillStyle = emRimGrad;
-      emCtx.fillRect(px, py + cellPx - rimHeight, cellPx, rimHeight);
-
-      // Thin crisp #A8DD3A rim hairline on crown edge
-      emCtx.strokeStyle = isHero ? "rgba(168, 221, 58, 0.88)" : "rgba(168, 221, 58, 0.45)";
-      emCtx.lineWidth = isHero ? 2.0 : 1.15;
-      emCtx.strokeRect(px + 10.5, py + 10.5, cellPx - 21, cellPx - 21);
-
-      // Subtle warm-white readability lift on legends (well below high bloom threshold)
-      emCtx.font = `600 ${fontSize}px "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace`;
-      emCtx.textAlign = "center";
-      emCtx.textBaseline = "middle";
-      emCtx.fillStyle = isHero ? "rgba(242, 240, 230, 0.28)" : "rgba(242, 240, 230, 0.14)";
-      if (label !== "SPACE") {
-        emCtx.fillText(label, px + cellPx * 0.5, py + cellPx * 0.51);
-      } else {
-        emCtx.fillRect(px + cellPx * 0.31, py + cellPx * 0.52, cellPx * 0.38, 3.5);
+      if (theme === "dark") {
+        emCtx.strokeStyle = isHero ? "rgba(91, 140, 255, 0.34)" : "rgba(91, 140, 255, 0.2)";
+        emCtx.lineWidth = isHero ? 3 : 2;
+        emCtx.strokeRect(px + 2, py + 2, cellPx - 4, cellPx - 4);
       }
+
+      drawRoundedStrokeRect(emCtx, px + pad + 4, py + pad + 4, cellPx - (pad + 4) * 2, cellPx - (pad + 4) * 2, 7);
+      emCtx.strokeStyle =
+        theme === "dark"
+          ? (isHero ? "rgba(91, 140, 255, 0.36)" : "rgba(91, 140, 255, 0.18)")
+          : (isHero ? "rgba(61, 120, 255, 0.16)" : "rgba(61, 120, 255, 0.08)");
+      emCtx.lineWidth = isHero ? 1.8 : 1.0;
+      emCtx.stroke();
     });
   }
 
@@ -553,37 +625,37 @@ export function createRecessedSlotTexture(): THREE.CanvasTexture {
   const ctx = canvas.getContext("2d");
 
   if (ctx) {
-    // Darker recessed cavity floor
-    ctx.fillStyle = "#15181B";
+    // Darker recessed navy cavity floor
+    ctx.fillStyle = "#061134";
     ctx.fillRect(0, 0, size, size);
 
     // Outer chamfer bezel rim
-    ctx.strokeStyle = "#1D2125";
+    ctx.strokeStyle = "#0B1F5C";
     ctx.lineWidth = 8;
     ctx.strokeRect(4, 4, size - 8, size - 8);
 
     // Soft top-down & 4-wall inner shadow gradients
     const topShadow = ctx.createLinearGradient(0, 6, 0, 38);
-    topShadow.addColorStop(0, "rgba(0, 0, 0, 0.82)");
-    topShadow.addColorStop(1, "rgba(0, 0, 0, 0)");
+    topShadow.addColorStop(0, "rgba(2, 6, 22, 0.86)");
+    topShadow.addColorStop(1, "rgba(2, 6, 22, 0)");
     ctx.fillStyle = topShadow;
     ctx.fillRect(6, 6, size - 12, 32);
 
     const leftShadow = ctx.createLinearGradient(6, 0, 32, 0);
-    leftShadow.addColorStop(0, "rgba(0, 0, 0, 0.65)");
-    leftShadow.addColorStop(1, "rgba(0, 0, 0, 0)");
+    leftShadow.addColorStop(0, "rgba(2, 6, 22, 0.68)");
+    leftShadow.addColorStop(1, "rgba(2, 6, 22, 0)");
     ctx.fillStyle = leftShadow;
     ctx.fillRect(6, 6, 26, size - 12);
 
     const rightShadow = ctx.createLinearGradient(size - 6, 0, size - 28, 0);
-    rightShadow.addColorStop(0, "rgba(0, 0, 0, 0.55)");
-    rightShadow.addColorStop(1, "rgba(0, 0, 0, 0)");
+    rightShadow.addColorStop(0, "rgba(2, 6, 22, 0.58)");
+    rightShadow.addColorStop(1, "rgba(2, 6, 22, 0)");
     ctx.fillStyle = rightShadow;
     ctx.fillRect(size - 28, 6, 22, size - 12);
 
     const bottomShadow = ctx.createLinearGradient(0, size - 6, 0, size - 24);
-    bottomShadow.addColorStop(0, "rgba(0, 0, 0, 0.45)");
-    bottomShadow.addColorStop(1, "rgba(0, 0, 0, 0)");
+    bottomShadow.addColorStop(0, "rgba(2, 6, 22, 0.48)");
+    bottomShadow.addColorStop(1, "rgba(2, 6, 22, 0)");
     ctx.fillStyle = bottomShadow;
     ctx.fillRect(6, size - 24, size - 12, 18);
 
@@ -596,16 +668,16 @@ export function createRecessedSlotTexture(): THREE.CanvasTexture {
       size / 2,
       28,
     );
-    wellGrad.addColorStop(0, "#0A0C0D");
-    wellGrad.addColorStop(0.55, "#111417");
-    wellGrad.addColorStop(1, "rgba(21, 24, 27, 0)");
+    wellGrad.addColorStop(0, "#02071A");
+    wellGrad.addColorStop(0.55, "#050E2A");
+    wellGrad.addColorStop(1, "rgba(6, 17, 52, 0)");
     ctx.fillStyle = wellGrad;
     ctx.beginPath();
     ctx.arc(size / 2, size / 2, 28, 0, Math.PI * 2);
     ctx.fill();
 
     // Subtle bottom inner-lip bounce highlight
-    ctx.strokeStyle = "rgba(242, 240, 230, 0.05)";
+    ctx.strokeStyle = "rgba(91, 140, 255, 0.14)";
     ctx.lineWidth = 1.5;
     ctx.strokeRect(10, 10, size - 20, size - 20);
   }
@@ -637,10 +709,10 @@ export function createContactShadowTexture(): THREE.CanvasTexture {
       size / 2,
       size * 0.48,
     );
-    grad.addColorStop(0, "rgba(18, 22, 19, 0.92)");
-    grad.addColorStop(0.45, "rgba(18, 22, 19, 0.55)");
-    grad.addColorStop(0.78, "rgba(18, 22, 19, 0.16)");
-    grad.addColorStop(1, "rgba(18, 22, 19, 0)");
+    grad.addColorStop(0, "rgba(11, 31, 92, 0.9)");
+    grad.addColorStop(0.45, "rgba(11, 31, 92, 0.52)");
+    grad.addColorStop(0.78, "rgba(11, 31, 92, 0.14)");
+    grad.addColorStop(1, "rgba(11, 31, 92, 0)");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
   }
@@ -661,10 +733,10 @@ export function createUnderglowTexture(): THREE.CanvasTexture {
   if (ctx) {
     ctx.clearRect(0, 0, size, size);
     const grad = ctx.createRadialGradient(size / 2, size / 2, size * 0.04, size / 2, size / 2, size * 0.48);
-    grad.addColorStop(0, "rgba(168, 221, 58, 0.28)");
-    grad.addColorStop(0.42, "rgba(168, 221, 58, 0.11)");
-    grad.addColorStop(0.75, "rgba(168, 221, 58, 0.03)");
-    grad.addColorStop(1, "rgba(168, 221, 58, 0)");
+    grad.addColorStop(0, "rgba(61, 120, 255, 0.12)");
+    grad.addColorStop(0.45, "rgba(61, 120, 255, 0.05)");
+    grad.addColorStop(0.78, "rgba(61, 120, 255, 0.01)");
+    grad.addColorStop(1, "rgba(61, 120, 255, 0)");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
   }

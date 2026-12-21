@@ -165,29 +165,33 @@ const ProjectShowcaseCard = forwardRef(function ProjectShowcaseCard(
         </ul>
 
         <div className="showcase-actions">
-          <a
-            className="showcase-btn showcase-btn-repo"
-            href={project.repo}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={`View ${project.title} source code on GitHub`}
+          <div
+            className={`showcase-actions-primary ${project.demo ? "has-demo" : "is-single"}`}
           >
-            <FaGithub aria-hidden="true" />
-            <span>GitHub</span>
-          </a>
-
-          {project.demo ? (
             <a
-              className="showcase-btn showcase-btn-demo"
-              href={project.demo}
+              className="showcase-btn showcase-btn-repo"
+              href={project.repo}
               target="_blank"
               rel="noopener noreferrer"
-              aria-label={`Open ${project.title} live demo`}
+              aria-label={`View ${project.title} source code on GitHub`}
             >
-              <span>Live Demo</span>
-              <FaExternalLinkAlt aria-hidden="true" />
+              <FaGithub aria-hidden="true" />
+              <span>GitHub</span>
             </a>
-          ) : null}
+
+            {project.demo ? (
+              <a
+                className="showcase-btn showcase-btn-demo"
+                href={project.demo}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`Open ${project.title} live demo`}
+              >
+                <span>Live Demo</span>
+                <FaExternalLinkAlt aria-hidden="true" />
+              </a>
+            ) : null}
+          </div>
 
           <button
             type="button"

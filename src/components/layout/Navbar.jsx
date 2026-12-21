@@ -5,6 +5,7 @@ import { HiMenuAlt3, HiX } from "react-icons/hi";
 import { navItems } from "../../constants/portfolio";
 import { useActiveSection } from "../../hooks/useActiveSection";
 import { scrollToId } from "../../utils/scroll";
+import { spawnPixelBurst } from "../../utils/pixelBurst";
 
 function LimeArrowIcon() {
   return (
@@ -40,8 +41,7 @@ function LimeGeoMark() {
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
     >
-      <path d="M6 0.75L11.25 6L6 11.25L0.75 6L6 0.75Z" fill="#c5f36b" stroke="#17251d" strokeWidth="1" />
-      <rect x="4.75" y="4.75" width="2.5" height="2.5" fill="#17251d" />
+      <path d="M6 0.75L11.25 6L6 11.25L0.75 6L6 0.75Z" fill="var(--accent)" />
     </svg>
   );
 }
@@ -138,7 +138,10 @@ function Navbar({ theme, onToggleTheme }) {
           <a
             className="nav-connect"
             href="#contact"
-            onClick={(event) => handleNavigate(event, "#contact")}
+            onClick={(event) => {
+              spawnPixelBurst(event);
+              handleNavigate(event, "#contact");
+            }}
           >
             <span className="nav-connect-text">LET&apos;S CONNECT</span>
             <LimeArrowIcon />
@@ -151,7 +154,10 @@ function Navbar({ theme, onToggleTheme }) {
             aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
             title={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
           >
-            {theme === "dark" ? <FaSun aria-hidden="true" /> : <FaMoon aria-hidden="true" />}
+            <span className="nav-theme-icon-wrap" aria-hidden="true">
+              <FaMoon className="nav-theme-icon nav-theme-icon-moon" />
+              <FaSun className="nav-theme-icon nav-theme-icon-sun" />
+            </span>
           </button>
 
           <button

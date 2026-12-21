@@ -1,7 +1,7 @@
 import type { IconType } from "react-icons";
 import {
   FaBriefcase,
-  FaCss3Alt,
+  FaCss3,
   FaCode,
   FaDatabase,
   FaEnvelope,
@@ -136,7 +136,7 @@ export const profile: Profile = {
   avatar: "/profile.png",
   resume: "/assets/resume.pdf",
   githubUser: "praveenkumart18",
-  availability: "Available for internships and fresher opportunities",
+  availability: "Open to collaborations and freelance projects",
   headline: "Building reliable MERN applications with clean interfaces and practical backend thinking.",
   summary:
     "MCA student and full-stack developer focused on React, Node.js, Express, MongoDB, REST APIs, and recruiter-friendly product experiences. I enjoy turning messy real-world workflows into simple dashboards, forms, and admin tools.",
@@ -271,7 +271,7 @@ export const skillGroups: SkillGroup[] = [
       },
       {
         name: "CSS",
-        icon: FaCss3Alt,
+        icon: FaCss3,
         category: "Frontend",
         focus: "Responsive Grid and Flexbox layouts, glassmorphism styling, and fluid motion states.",
       },

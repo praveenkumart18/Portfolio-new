@@ -275,8 +275,8 @@ function Contact() {
 
                 <h3 className="solutions-subhead">Direct Channels &amp; Resume</h3>
                 <p className="solutions-copy">
-                  Reach out directly for software developer internships, backend or full-stack roles,
-                  or engineering collaborations.
+                  Reach out directly for collaborations, freelance projects, or full-stack and
+                  backend engineering work.
                 </p>
 
                 <div className="solutions-channel-list">
@@ -446,7 +446,7 @@ function Contact() {
                       onChange={updateField}
                       onBlur={handleBlur}
                       readOnly={isLoading}
-                      placeholder="Opportunity, internship, or project inquiry"
+                      placeholder="Collaboration, project, or opportunity inquiry"
                       aria-invalid={Boolean(fieldErrors.subject)}
                       aria-describedby={fieldErrors.subject ? "error-subject" : undefined}
                     />
